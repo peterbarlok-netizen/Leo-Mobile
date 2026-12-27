@@ -1753,3 +1753,39 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
 .buy-gauge-round .buy-gauge-needle{stroke-width:3.5}
 .buy-gauge-wrap-round .buy-gauge-readout{margin-top:-2px}
 @media(max-width:390px){.buy-gauge-wrap-round{max-width:320px}}
+
+/* v1.13 — Premium-Look für die LEO 360°-Timing-Uhr */
+.buy-timing-panel-premium{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 46%,rgba(15,76,80,.22),transparent 58%),linear-gradient(155deg,#061a20,#031116 72%);border-color:rgba(31,204,194,.58);box-shadow:inset 0 0 32px rgba(0,210,198,.045),0 0 22px rgba(0,205,190,.07);}
+.buy-timing-panel-premium:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(120deg,rgba(32,230,207,.035),transparent 35%,rgba(220,172,83,.025));}
+.buy-gauge-premium-layout{display:flex;justify-content:center;margin:10px auto 0;}
+.buy-gauge-wrap-premium{width:100%;max-width:390px;margin:0 auto;}
+.buy-gauge-premium{width:100%;height:auto;overflow:visible;display:block;}
+.buy-gauge-premium .leo-gauge-outer{fill:none;stroke:rgba(25,210,204,.45);stroke-width:1.4}
+.buy-gauge-premium .leo-gauge-gold{fill:none;stroke:url(#leoRingGold);stroke-width:3;opacity:.9}
+.buy-gauge-premium .wait-gauge-track{fill:none;stroke:#29414b;stroke-width:18}
+.buy-gauge-premium .sell-gauge-track{fill:none;stroke:url(#leoSellGlow);stroke-width:20;stroke-linecap:round;filter:url(#leoSoftGlow)}
+.buy-gauge-premium .buy-gauge-track{fill:none;stroke:url(#leoBuyGlow);stroke-width:20;stroke-linecap:round;filter:url(#leoSoftGlow)}
+.buy-gauge-premium .leo-gauge-ticks{fill:none;stroke:#e6c27a;stroke-width:2.4;stroke-linecap:round;opacity:.9}
+.buy-gauge-premium .leo-gauge-arrow{fill:none;stroke:#8daeb5;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.8}
+.buy-gauge-premium .leo-gauge-core{fill:radial-gradient(circle,#0b3038,#031116);stroke:rgba(32,230,207,.34);stroke-width:1.5}
+.buy-gauge-premium .leo-gauge-lion{opacity:.34;filter:drop-shadow(0 0 9px rgba(27,226,210,.45))}
+.buy-gauge-premium .leo-gauge-wordmark{fill:#d7f8f2;font:italic 22px Georgia,serif;letter-spacing:2px}
+.buy-gauge-premium .leo-gauge-submark{fill:#8fb3b8;font:7px 'DM Sans',sans-serif;letter-spacing:4px}
+.buy-gauge-premium .buy-gauge-end{font-size:8px;font-weight:800;letter-spacing:.55px}
+.buy-gauge-premium .sell-label{fill:#ff8792}
+.buy-gauge-premium .buy-label{fill:#4cebd0}
+.buy-gauge-premium .hold-label{fill:#a5bdc2}
+.buy-gauge-premium .buy-gauge-needle{stroke:#f2d18a;stroke-width:3.4;stroke-linecap:round;filter:drop-shadow(0 0 5px rgba(255,215,130,.9))}
+.buy-gauge-premium .buy-gauge-hub{fill:#20e6cf;stroke:#e7fff8;stroke-width:3;filter:drop-shadow(0 0 7px rgba(32,230,207,.9))}
+.buy-gauge-readout-premium{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 3px 14px;padding:13px 15px;border:1px solid rgba(32,210,207,.55);border-radius:16px;background:linear-gradient(100deg,rgba(9,53,60,.85),rgba(4,25,32,.92));box-shadow:inset 0 0 15px rgba(20,220,210,.06),0 0 12px rgba(20,220,210,.08)}
+.buy-gauge-readout-premium strong{font-size:17px;letter-spacing:.6px}
+.buy-gauge-readout-premium span{font-size:11px;color:#b1c8cc;text-align:right}
+.buy-gauge-details-premium{gap:10px}
+.buy-gauge-metric{position:relative;min-height:88px;padding:13px 38px 13px 13px;border:1px solid rgba(42,160,169,.48);border-radius:16px;background:linear-gradient(145deg,rgba(9,35,44,.96),rgba(5,23,31,.96));box-shadow:inset 0 0 14px rgba(31,208,198,.045)}
+.buy-gauge-metric span{display:block;color:#89aab2;font-size:10px;margin-bottom:8px}
+.buy-gauge-metric strong{display:block;color:#e3f7f5;font-size:12px;line-height:1.55}
+.buy-gauge-metric i{position:absolute;right:13px;top:24px;font-style:normal;font-size:27px;font-weight:700}
+.buy-gauge-metric .metric-down{color:#ff7886}
+.buy-gauge-metric .metric-up{color:#32e1bd}
+.buy-gauge-legend-premium{display:flex;justify-content:space-between;gap:6px;color:#86a8b0;font-size:9px}
+@media(max-width:390px){.buy-gauge-wrap-premium{max-width:340px}.buy-gauge-readout-premium strong{font-size:14px}.buy-gauge-readout-premium span{font-size:9px}.buy-gauge-metric{padding-right:30px}.buy-gauge-metric strong{font-size:11px}.buy-gauge-legend-premium{font-size:8px}}
