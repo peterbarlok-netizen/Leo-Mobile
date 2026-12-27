@@ -1686,3 +1686,18 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
  background:transparent;touch-action:none;user-select:none;-webkit-user-select:none;
  cursor:ns-resize;
 }
+
+
+/* v1.02 — vorläufiges RSI-Multi-Timeframe-Konzept im Analyse-Reiter */
+.rsi-strategy-panel h2{margin:5px 0 7px;font:700 19px 'Space Grotesk',sans-serif;color:#e8ffff}
+.rsi-strategy-intro{margin:0 0 14px;color:#9bb5bf;font-size:12px;line-height:1.5}
+.rsi-rule-block{padding:11px 0;border-top:1px solid rgba(47,112,121,.38)}
+.rsi-rule-head{display:flex;align-items:center;gap:9px;margin-bottom:7px;color:#27e6d1;font-size:10px;letter-spacing:.8px}
+.rsi-rule-head span{display:grid;place-items:center;width:23px;height:23px;border:1px solid #287c7d;border-radius:8px;font-size:10px}
+.rsi-rule-block .criteria{margin:0;padding-left:18px}
+.rsi-rule-block .criteria li{margin:5px 0;color:#a9c0c7;font-size:11px;line-height:1.45}
+.rsi-rule-block .criteria li.pass{color:#55dfb4}
+.rsi-parameter-line{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+.rsi-parameter-line span{padding:7px 9px;border:1px solid #24515a;border-radius:10px;background:#071c25;color:#8faab3;font-size:10px}
+.rsi-parameter-line b{display:block;margin-top:3px;color:#e4ffff;font-size:11px}
+.rsi-strategy-note{margin:10px 0 0;padding:10px;border-left:2px solid #e6b95d;background:rgba(230,185,93,.07);color:#c4b58d;font-size:10px;line-height:1.5}
