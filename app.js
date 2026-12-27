@@ -126,26 +126,38 @@ function renderBuyGauge(hourCandles,quarterCandles){
  const h=calculateCustomRsiSma(hourCandles),m=calculateCustomRsiSma(quarterCandles);
  const label=$('buy-gauge-label'),scoreEl=$('buy-gauge-score'),needle=$('buy-gauge-needle');
  if(!h||!m||h.rsi==null||h.sma==null||m.rsi==null||m.sma==null){label.textContent='DATEN NICHT AUSREICHEND';scoreEl.textContent='—';return;}
- const hourDistance=Math.abs(h.rsi-h.sma),hourPenalty=Math.min(100,hourDistance/8*100);
+ const hourDistance=Math.abs(h.rsi-h.sma);
  const crossAge=m.crossIndex<0?Infinity:m.index-m.crossIndex;
- let timingPenalty;
- if(m.rsi<=m.sma)timingPenalty=Math.min(100,Math.abs(m.rsi-m.sma)/6*100);
- else if(crossAge<=4)timingPenalty=Math.min(100,25+crossAge*18+Math.max(0,m.rsi-m.sma)*5);
- else timingPenalty=100;
- const score=Math.round((hourPenalty+timingPenalty)/2),angle=-90+score*1.8;
- needle.setAttribute('transform','rotate('+angle.toFixed(1)+' 160 145)');scoreEl.textContent=score+'/100';
- const freshCross=crossAge===0&&m.rsi>m.sma;let status,note;
- if(freshCross&&hourDistance<=2.5){status='OPTIMALER KAUFMOMENT';note='Der 15M-RSI kreuzt gerade nach oben und der 1H-RSI liegt sehr nahe an seiner Glättung.';}
- else if(score<=25){status='KAUFZEITPUNKT NÄHERT SICH';note='Beide Zeitebenen bewegen sich in Richtung der gewünschten Einstiegskombination.';}
- else if(score<=50){status='ANNÄHERUNG';note='Der optimale Einstieg ist noch nicht erreicht. Beobachte, ob sich die Abstände weiter verringern.';}
- else if(score<=75){status='EHER WARTEN';note='Mindestens eine der beiden Zeitebenen liegt noch merklich vom optimalen Einstieg entfernt.';}
- else{status='WARTEN';note='Die Kombination aus 1H-Nähe und frischem 15M-Aufwärtskreuz liegt derzeit nicht vor.';}
+ const hourNear=hourDistance<=2.5;
+ const freshCross=crossAge===0&&m.rsi>m.sma&&m.rsi>m.sma;
+ const buyReady=hourNear&&freshCross;
+ let position,status,note;
+ if(buyReady){
+  position=2.5;status='OPTIMALER KAUFMOMENT';
+  note='Beide Bedingungen sind gleichzeitig erfüllt: 1H-RSI nahe an der Glättung und frisches 15M-Aufwärtskreuz.';
+ }else{
+  const hourApproach=Math.max(0,1-hourDistance/8);
+  let timingApproach=0;
+  if(m.rsi<=m.sma)timingApproach=Math.max(0,1-Math.abs(m.rsi-m.sma)/8);
+  else if(crossAge<=4)timingApproach=Math.max(0,1-(crossAge/5));
+  const readiness=(hourApproach+timingApproach)/2;
+  if(readiness>=0.55){
+   position=5+readiness*20;status='WARTEN';
+   note='Der Einstieg könnte sich anbahnen, aber mindestens eine der beiden Kaufbedingungen fehlt noch.';
+  }else{
+   position=25+(1-readiness)*75;status='HALTEN';
+   note='Der optimale Einstiegszeitpunkt liegt derzeit nicht vor. Die Kaufkombination ist noch nicht erfüllt.';
+  }
+ }
+ position=Math.max(2.5,Math.min(100,position));
+ const angle=-90+position*1.8;
+ needle.setAttribute('transform','rotate('+angle.toFixed(1)+' 160 145)');
+ scoreEl.textContent=buyReady?'5 % · KAUFZONE':Math.round(position)+' %';
  label.textContent=status;
- $('buy-gauge-1h').textContent='RSI '+h.rsi.toFixed(1)+' · SMA '+h.sma.toFixed(1)+' · Δ '+hourDistance.toFixed(1);
- $('buy-gauge-15m').textContent='RSI '+m.rsi.toFixed(1)+' · SMA '+m.sma.toFixed(1)+(m.rsi>m.sma?' · darüber':' · darunter');
+ $('buy-gauge-1h').textContent='RSI '+h.rsi.toFixed(1)+' · SMA '+h.sma.toFixed(1)+' · Δ '+hourDistance.toFixed(1)+(hourNear?' · NAH':'');
+ $('buy-gauge-15m').textContent='RSI '+m.rsi.toFixed(1)+' · SMA '+m.sma.toFixed(1)+(freshCross?' · KREUZT JETZT':m.rsi>m.sma?' · darüber':' · darunter');
  $('buy-gauge-note').textContent=note;
 }
-
 function drawRsi(candles){
  const host=$('rsi-chart');if(!host||!window.LightweightCharts)return;
  const L=window.LightweightCharts;
