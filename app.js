@@ -141,23 +141,52 @@ function renderBuyGauge(hourCandles,quarterCandles){
  const sellByOverbought=h.rsi>75&&quarterCrossDown;
  const sellReady=sellByHour||sellByOverbought;
  const buyReady=hourDistance<=2.5&&quarterCrossUp;
- let position,status,note;
- if(sellReady){
-  position=2.5;status='VERKAUFEN';
-  note=sellByHour
-   ?'Verkaufskriterium 1 bestätigt: RSI 10 im abgeschlossenen 1H-Zeitraum hat SMA 14 frisch von oben nach unten gekreuzt.'
-   :'Verkaufskriterium 2 bestätigt: 1H-RSI liegt über 75 und RSI 10 im abgeschlossenen 15M-Zeitraum hat SMA 14 frisch von oben nach unten gekreuzt.';
- }else if(buyReady){
-  position=97.5;status='KAUFEN';
-  note='Kaufbedingungen bestätigt: 1H-RSI liegt nahe an seiner Glättung und der RSI 10 im abgeschlossenen 15M-Zeitraum kreuzt SMA 14 frisch von unten nach oben.';
+ const values=h.values,smoothed=h.smoothed,last=values.length-1;
+ const lastUp=h.crossUpIndex,lastDown=h.crossDownIndex;
+ const afterSell=lastDown>=0&&lastDown>lastUp;
+ const afterBuy=lastUp>=0&&lastUp>lastDown;
+ const crossIndex=afterSell?lastDown:afterBuy?lastUp:Math.max(0,last-12);
+ const anchor=values[crossIndex]??h.rsi;
+ const recent=values.slice(Math.max(crossIndex,last-3),last+1).filter(v=>v!=null);
+ const slope=recent.length>1?recent[recent.length-1]-recent[0]:0;
+ const since=values.slice(crossIndex,last+1).filter(v=>v!=null);
+ const low=since.length?Math.min(...since):h.rsi;
+ const high=since.length?Math.max(...since):h.rsi;
+ const clamp=v=>Math.max(0,Math.min(1,v));
+ let angle=0,phase='ABWARTEN';
+ if(afterSell&&h.rsi<=h.sma){
+  if(slope<-.05){
+   const progress=clamp((anchor-h.rsi)/Math.max(8,anchor-low));
+   angle=270-90*progress;phase='RSI FÄLLT · NACH VERKAUF';
+  }else{
+   const progress=clamp((h.rsi-low)/Math.max(2,h.sma-low));
+   angle=180-90*progress;phase='RSI ERHOLT SICH · RICHTUNG KAUF';
+  }
+ }else if(afterBuy&&h.rsi>=h.sma){
+  if(slope>.05){
+   const progress=clamp((h.rsi-anchor)/Math.max(8,high-anchor));
+   angle=90-90*progress;phase='RSI STEIGT · ÜBER KAUFSIGNAL';
+  }else{
+   const progress=clamp((high-h.rsi)/Math.max(2,high-h.sma));
+   angle=0-90*progress;phase='RSI DREHT · RICHTUNG VERKAUF';
+  }
+ }else if(h.rsi<h.sma){
+  const progress=clamp((h.rsi-low)/Math.max(2,h.sma-low));
+  angle=slope>=0?180-90*progress:270-90*clamp((anchor-h.rsi)/Math.max(8,anchor-low));
+  phase=slope>=0?'RSI ERHOLT SICH':'RSI FÄLLT';
  }else{
-  position=50;status='ABWARTEN';
-  note='Kein aktuelles, durch abgeschlossene Kerzen bestätigtes Kauf- oder Verkaufssignal. Status: Abwarten.';
+  const progress=clamp((h.rsi-h.sma)/Math.max(2,high-h.sma));
+  angle=slope>=0?90-90*progress:-90*progress;
+  phase=slope>=0?'RSI STEIGT':'RSI DREHT NACH UNTEN';
  }
- // Auf der Rundanzeige liegen Verkauf links, Kauf rechts und Abwarten oben.
- const angle=sellReady?270:buyReady?90:0;
- needle.setAttribute('transform','rotate('+angle+' 160 160)');
- scoreEl.textContent=sellReady?'5 % · VERKAUFSZONE':buyReady?'5 % · KAUFZONE':'90 % · ABWARTEN';
+ // Tatsächliche Signale bleiben Ereignisse; der Zeiger zeigt kontinuierlich den 1H-Zyklus.
+ needle.setAttribute('transform','rotate('+angle.toFixed(1)+' 160 160)');
+ const status=sellReady?'VERKAUFEN':buyReady?'KAUFEN':'ABWARTEN';
+ const note=sellReady
+  ?(sellByHour?'Verkaufssignal frisch bestätigt: 1H-RSI hat SMA 14 von oben nach unten gekreuzt.':'Verkaufssignal frisch bestätigt: 1H-RSI über 75 und 15M-Abwärtskreuz.')
+  :buyReady?'Kaufsignal frisch bestätigt: 1H-RSI nahe SMA 14 und 15M-Aufwärtskreuz.'
+  :'Kein neues Kauf- oder Verkaufssignal. Die Zeigerposition zeigt die laufende 1H-RSI-Bewegung.';
+ scoreEl.textContent=phase;
  label.textContent=status;
  $('buy-gauge-1h').textContent='RSI '+h.rsi.toFixed(1)+' · SMA '+h.sma.toFixed(1)+' · Δ '+hourDistance.toFixed(1)+(hourCrossDown?' · ABWÄRTSKREUZ':hourDistance<=2.5?' · NAH':'');
  $('buy-gauge-15m').textContent='RSI '+m.rsi.toFixed(1)+' · SMA '+m.sma.toFixed(1)+(quarterCrossDown?' · ABWÄRTSKREUZ':quarterCrossUp?' · AUFWÄRTSKREUZ':m.rsi>m.sma?' · darüber':' · darunter');
