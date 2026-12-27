@@ -118,44 +118,54 @@ function calculateCustomRsiSma(cs,period=10,smooth=14){
  for(let i=period+1;i<src.length;i++){const d=src[i]-src[i-1];avgGain=(avgGain*(period-1)+Math.max(d,0))/period;avgLoss=(avgLoss*(period-1)+Math.max(-d,0))/period;values[i]=value();}
  const smoothed=Array(src.length).fill(null);
  for(let i=period+smooth-1;i<src.length;i++){const w=values.slice(i-smooth+1,i+1);if(w.every(v=>v!==null))smoothed[i]=w.reduce((a,b)=>a+b,0)/smooth;}
- let crossIndex=-1;
- for(let i=1;i<values.length;i++)if(values[i]!=null&&smoothed[i]!=null&&values[i-1]!=null&&smoothed[i-1]!=null&&values[i-1]<=smoothed[i-1]&&values[i]>smoothed[i])crossIndex=i;
- const i=values.length-1;return {rsi:values[i],sma:smoothed[i],crossIndex,index:i,values,smoothed};
+ let crossUpIndex=-1,crossDownIndex=-1;
+ for(let i=1;i<values.length;i++){
+  if(values[i]==null||smoothed[i]==null||values[i-1]==null||smoothed[i-1]==null)continue;
+  if(values[i-1]<=smoothed[i-1]&&values[i]>smoothed[i])crossUpIndex=i;
+  if(values[i-1]>=smoothed[i-1]&&values[i]<smoothed[i])crossDownIndex=i;
+ }
+ const i=values.length-1;return {rsi:values[i],sma:smoothed[i],crossUpIndex,crossDownIndex,index:i,values,smoothed};
 }
 function renderBuyGauge(hourCandles,quarterCandles){
  const h=calculateCustomRsiSma(hourCandles),m=calculateCustomRsiSma(quarterCandles);
  const label=$('buy-gauge-label'),scoreEl=$('buy-gauge-score'),needle=$('buy-gauge-needle');
  if(!h||!m||h.rsi==null||h.sma==null||m.rsi==null||m.sma==null){label.textContent='DATEN NICHT AUSREICHEND';scoreEl.textContent='—';return;}
  const hourDistance=Math.abs(h.rsi-h.sma);
- const crossAge=m.crossIndex<0?Infinity:m.index-m.crossIndex;
+ const hourCrossDown=h.crossDownIndex===h.index;
+ const quarterCrossDown=m.crossDownIndex===m.index;
+ const hourCrossUp=h.crossUpIndex===h.index;
+ const quarterCrossUp=m.crossUpIndex===m.index;
+ const sellByHour=hourCrossDown;
+ const sellByOverbought= h.rsi>75&&quarterCrossDown;
+ const sellReady=sellByHour||sellByOverbought;
  const hourNear=hourDistance<=2.5;
- const freshCross=crossAge===0&&m.rsi>m.sma&&m.rsi>m.sma;
- const buyReady=hourNear&&freshCross;
+ const buyReady=hourNear&&quarterCrossUp;
  let position,status,note;
- if(buyReady){
-  position=2.5;status='OPTIMALER KAUFMOMENT';
-  note='Beide Bedingungen sind gleichzeitig erfüllt: 1H-RSI nahe an der Glättung und frisches 15M-Aufwärtskreuz.';
+ if(sellReady){
+  position=2.5;status='VERKAUFEN';
+  note=sellByHour
+   ?'Verkaufskriterium 1 erfüllt: RSI 10 im 1H hat seinen SMA 14 von oben nach unten unterschritten.'
+   :'Verkaufskriterium 2 erfüllt: 1H-RSI liegt über 75 und der 15M-RSI hat seinen SMA 14 von oben nach unten unterschritten.';
+ }else if(buyReady){
+  position=97.5;status='KAUFEN';
+  note='Kaufbedingungen erfüllt: 1H-RSI liegt nahe an seiner Glättung und der 15M-RSI kreuzt frisch von unten nach oben.';
  }else{
   const hourApproach=Math.max(0,1-hourDistance/8);
   let timingApproach=0;
   if(m.rsi<=m.sma)timingApproach=Math.max(0,1-Math.abs(m.rsi-m.sma)/8);
-  else if(crossAge<=4)timingApproach=Math.max(0,1-(crossAge/5));
+  else if(quarterCrossUp)timingApproach=1;
   const readiness=(hourApproach+timingApproach)/2;
-  if(readiness>=0.55){
-   position=5+readiness*20;status='WARTEN';
-   note='Der Einstieg könnte sich anbahnen, aber mindestens eine der beiden Kaufbedingungen fehlt noch.';
-  }else{
-   position=25+(1-readiness)*75;status='HALTEN';
-   note='Der optimale Einstiegszeitpunkt liegt derzeit nicht vor. Die Kaufkombination ist noch nicht erfüllt.';
-  }
+  position=50+readiness*45;
+  status='HALTEN';
+  note='Kein Kauf- oder Verkaufsauslöser aktiv. Die Position bleibt im Haltebereich.';
  }
- position=Math.max(2.5,Math.min(100,position));
- const angle=-90+position*1.8;
+ position=Math.max(2.5,Math.min(97.5,position));
+ const angle=-180+position*1.8;
  needle.setAttribute('transform','rotate('+angle.toFixed(1)+' 160 145)');
- scoreEl.textContent=buyReady?'5 % · KAUFZONE':Math.round(position)+' %';
+ scoreEl.textContent=sellReady?'5 % · VERKAUFSZONE':buyReady?'5 % · KAUFZONE':Math.round(position)+' % · HALTEBEREICH';
  label.textContent=status;
- $('buy-gauge-1h').textContent='RSI '+h.rsi.toFixed(1)+' · SMA '+h.sma.toFixed(1)+' · Δ '+hourDistance.toFixed(1)+(hourNear?' · NAH':'');
- $('buy-gauge-15m').textContent='RSI '+m.rsi.toFixed(1)+' · SMA '+m.sma.toFixed(1)+(freshCross?' · KREUZT JETZT':m.rsi>m.sma?' · darüber':' · darunter');
+ $('buy-gauge-1h').textContent='RSI '+h.rsi.toFixed(1)+' · SMA '+h.sma.toFixed(1)+' · Δ '+hourDistance.toFixed(1)+(hourCrossDown?' · ABWÄRTSKREUZ':hourNear?' · NAH':'');
+ $('buy-gauge-15m').textContent='RSI '+m.rsi.toFixed(1)+' · SMA '+m.sma.toFixed(1)+(quarterCrossDown?' · ABWÄRTSKREUZ':quarterCrossUp?' · AUFWÄRTSKREUZ':m.rsi>m.sma?' · darüber':' · darunter');
  $('buy-gauge-note').textContent=note;
 }
 function drawRsi(candles){
