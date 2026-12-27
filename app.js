@@ -127,44 +127,37 @@ function calculateCustomRsiSma(cs,period=10,smooth=14){
  const i=values.length-1;return {rsi:values[i],sma:smoothed[i],crossUpIndex,crossDownIndex,index:i,values,smoothed};
 }
 function renderBuyGauge(hourCandles,quarterCandles){
- const h=calculateCustomRsiSma(hourCandles),m=calculateCustomRsiSma(quarterCandles);
+ // Nur abgeschlossene Kerzen bewerten: keine flackernden Intrabar-Signale.
+ const h=calculateCustomRsiSma(hourCandles.slice(0,-1)),m=calculateCustomRsiSma(quarterCandles.slice(0,-1));
  const label=$('buy-gauge-label'),scoreEl=$('buy-gauge-score'),needle=$('buy-gauge-needle');
  if(!h||!m||h.rsi==null||h.sma==null||m.rsi==null||m.sma==null){label.textContent='DATEN NICHT AUSREICHEND';scoreEl.textContent='—';return;}
  const hourDistance=Math.abs(h.rsi-h.sma);
  const hourCrossDown=h.crossDownIndex===h.index;
  const quarterCrossDown=m.crossDownIndex===m.index;
- const hourCrossUp=h.crossUpIndex===h.index;
  const quarterCrossUp=m.crossUpIndex===m.index;
  const sellByHour=hourCrossDown;
- const sellByOverbought= h.rsi>75&&quarterCrossDown;
+ const sellByOverbought=h.rsi>75&&quarterCrossDown;
  const sellReady=sellByHour||sellByOverbought;
- const hourNear=hourDistance<=2.5;
- const buyReady=hourNear&&quarterCrossUp;
+ const buyReady=hourDistance<=2.5&&quarterCrossUp;
  let position,status,note;
  if(sellReady){
   position=2.5;status='VERKAUFEN';
   note=sellByHour
-   ?'Verkaufskriterium 1 erfüllt: RSI 10 im 1H hat seinen SMA 14 von oben nach unten unterschritten.'
-   :'Verkaufskriterium 2 erfüllt: 1H-RSI liegt über 75 und der 15M-RSI hat seinen SMA 14 von oben nach unten unterschritten.';
+   ?'Verkaufskriterium 1 bestätigt: RSI 10 im abgeschlossenen 1H-Zeitraum hat SMA 14 frisch von oben nach unten gekreuzt.'
+   :'Verkaufskriterium 2 bestätigt: 1H-RSI liegt über 75 und RSI 10 im abgeschlossenen 15M-Zeitraum hat SMA 14 frisch von oben nach unten gekreuzt.';
  }else if(buyReady){
   position=97.5;status='KAUFEN';
-  note='Kaufbedingungen erfüllt: 1H-RSI liegt nahe an seiner Glättung und der 15M-RSI kreuzt frisch von unten nach oben.';
+  note='Kaufbedingungen bestätigt: 1H-RSI liegt nahe an seiner Glättung und der RSI 10 im abgeschlossenen 15M-Zeitraum kreuzt SMA 14 frisch von unten nach oben.';
  }else{
-  const hourApproach=Math.max(0,1-hourDistance/8);
-  let timingApproach=0;
-  if(m.rsi<=m.sma)timingApproach=Math.max(0,1-Math.abs(m.rsi-m.sma)/8);
-  else if(quarterCrossUp)timingApproach=1;
-  const readiness=(hourApproach+timingApproach)/2;
-  position=50+readiness*45;
-  status='HALTEN';
-  note='Kein Kauf- oder Verkaufsauslöser aktiv. Die Position bleibt im Haltebereich.';
+  position=50;status='ABWARTEN';
+  note='Kein aktuelles, durch abgeschlossene Kerzen bestätigtes Kauf- oder Verkaufssignal. Status: Abwarten.';
  }
  position=Math.max(2.5,Math.min(97.5,position));
  const angle=-180+position*1.8;
  needle.setAttribute('transform','rotate('+angle.toFixed(1)+' 160 145)');
- scoreEl.textContent=sellReady?'5 % · VERKAUFSZONE':buyReady?'5 % · KAUFZONE':Math.round(position)+' % · HALTEBEREICH';
+ scoreEl.textContent=sellReady?'5 % · VERKAUFSZONE':buyReady?'5 % · KAUFZONE':'90 % · ABWARTEN';
  label.textContent=status;
- $('buy-gauge-1h').textContent='RSI '+h.rsi.toFixed(1)+' · SMA '+h.sma.toFixed(1)+' · Δ '+hourDistance.toFixed(1)+(hourCrossDown?' · ABWÄRTSKREUZ':hourNear?' · NAH':'');
+ $('buy-gauge-1h').textContent='RSI '+h.rsi.toFixed(1)+' · SMA '+h.sma.toFixed(1)+' · Δ '+hourDistance.toFixed(1)+(hourCrossDown?' · ABWÄRTSKREUZ':hourDistance<=2.5?' · NAH':'');
  $('buy-gauge-15m').textContent='RSI '+m.rsi.toFixed(1)+' · SMA '+m.sma.toFixed(1)+(quarterCrossDown?' · ABWÄRTSKREUZ':quarterCrossUp?' · AUFWÄRTSKREUZ':m.rsi>m.sma?' · darüber':' · darunter');
  $('buy-gauge-note').textContent=note;
 }
