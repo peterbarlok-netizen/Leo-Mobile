@@ -1726,3 +1726,12 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
 .analysis-rsi-interval{min-width:48px;padding:7px 9px;border:1px solid transparent;border-radius:7px;background:transparent;color:#8baab4;font:700 10px 'DM Sans',sans-serif;letter-spacing:.35px;}
 .analysis-rsi-interval.active{border-color:rgba(32,230,207,.5);background:linear-gradient(145deg,#10434a,#0a2b35);color:#e4ffff;box-shadow:0 0 10px rgba(32,230,207,.12);}
 @media(max-width:390px){.analysis-rsi-interval{min-width:44px;padding:7px 7px;font-size:9px}}
+
+
+/* v1.08 — Tankuhr mit Verkauf links, Halten mittig und Kauf rechts */
+.buy-gauge .sell-gauge-track{fill:none;stroke:#e45c68;stroke-width:17;stroke-linecap:round}
+.buy-gauge .hold-gauge-track{fill:none;stroke:#647b88;stroke-width:17;stroke-linecap:round}
+.buy-gauge .buy-gauge-track{fill:none;stroke:#22c99a;stroke-width:17;stroke-linecap:round}
+.buy-gauge .sell-label{fill:#ff7886}
+.buy-gauge .hold-label{fill:#9db1ba}
+.buy-gauge .buy-label{fill:#42e5b3}
