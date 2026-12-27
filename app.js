@@ -154,9 +154,9 @@ function renderBuyGauge(hourCandles,quarterCandles){
   position=50;status='ABWARTEN';
   note='Kein aktuelles, durch abgeschlossene Kerzen bestätigtes Kauf- oder Verkaufssignal. Status: Abwarten.';
  }
- position=Math.max(2.5,Math.min(97.5,position));
- const angle=-180+position*1.8;
- needle.setAttribute('transform','rotate('+angle.toFixed(1)+' 160 145)');
+ // Auf der Rundanzeige liegen Verkauf links, Kauf rechts und Abwarten oben.
+ const angle=sellReady?270:buyReady?90:0;
+ needle.setAttribute('transform','rotate('+angle+' 160 160)');
  scoreEl.textContent=sellReady?'5 % · VERKAUFSZONE':buyReady?'5 % · KAUFZONE':'90 % · ABWARTEN';
  label.textContent=status;
  $('buy-gauge-1h').textContent='RSI '+h.rsi.toFixed(1)+' · SMA '+h.sma.toFixed(1)+' · Δ '+hourDistance.toFixed(1)+(hourCrossDown?' · ABWÄRTSKREUZ':hourDistance<=2.5?' · NAH':'');
