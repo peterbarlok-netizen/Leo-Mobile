@@ -1751,6 +1751,5 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
 .buy-gauge-round .buy-label{fill:#42e5b3}
 .buy-gauge-round .hold-label{fill:#9db1ba}
 .buy-gauge-round .buy-gauge-needle{stroke-width:3.5}
-.buy-gauge-round .buy-gauge-hub{r:9px}
 .buy-gauge-wrap-round .buy-gauge-readout{margin-top:-2px}
 @media(max-width:390px){.buy-gauge-wrap-round{max-width:320px}}
