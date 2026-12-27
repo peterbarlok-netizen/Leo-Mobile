@@ -1767,7 +1767,7 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
 .buy-gauge-premium .buy-gauge-track{fill:none;stroke:url(#leoBuyGlow);stroke-width:20;stroke-linecap:round;filter:url(#leoSoftGlow)}
 .buy-gauge-premium .leo-gauge-ticks{fill:none;stroke:#e6c27a;stroke-width:2.4;stroke-linecap:round;opacity:.9}
 .buy-gauge-premium .leo-gauge-arrow{fill:none;stroke:#8daeb5;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.8}
-.buy-gauge-premium .leo-gauge-core{fill:radial-gradient(circle,#0b3038,#031116);stroke:rgba(32,230,207,.34);stroke-width:1.5}
+.buy-gauge-premium .leo-gauge-core{fill:url(#leoCoreGlow);stroke:rgba(32,230,207,.34);stroke-width:1.5}
 .buy-gauge-premium .leo-gauge-lion{opacity:.34;filter:drop-shadow(0 0 9px rgba(27,226,210,.45))}
 .buy-gauge-premium .leo-gauge-wordmark{fill:#d7f8f2;font:italic 22px Georgia,serif;letter-spacing:2px}
 .buy-gauge-premium .leo-gauge-submark{fill:#8fb3b8;font:7px 'DM Sans',sans-serif;letter-spacing:4px}
