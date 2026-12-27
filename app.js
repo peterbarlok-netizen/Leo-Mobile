@@ -107,6 +107,45 @@ function calculateRsiSeries(candles,period=14){
  }
  return out;
 }
+
+function calculateCustomRsiSma(cs,period=10,smooth=14){
+ const src=cs.map(c=>(c.h+c.l+c.c+c.c)/4);if(src.length<=period+smooth)return null;
+ const values=Array(src.length).fill(null);let gain=0,loss=0;
+ for(let i=1;i<=period;i++){const d=src[i]-src[i-1];if(d>0)gain+=d;else loss-=d;}
+ let avgGain=gain/period,avgLoss=loss/period;
+ const value=()=>avgLoss===0?100:avgGain===0?0:100-(100/(1+avgGain/avgLoss));
+ values[period]=value();
+ for(let i=period+1;i<src.length;i++){const d=src[i]-src[i-1];avgGain=(avgGain*(period-1)+Math.max(d,0))/period;avgLoss=(avgLoss*(period-1)+Math.max(-d,0))/period;values[i]=value();}
+ const smoothed=Array(src.length).fill(null);
+ for(let i=period+smooth-1;i<src.length;i++){const w=values.slice(i-smooth+1,i+1);if(w.every(v=>v!==null))smoothed[i]=w.reduce((a,b)=>a+b,0)/smooth;}
+ let crossIndex=-1;
+ for(let i=1;i<values.length;i++)if(values[i]!=null&&smoothed[i]!=null&&values[i-1]!=null&&smoothed[i-1]!=null&&values[i-1]<=smoothed[i-1]&&values[i]>smoothed[i])crossIndex=i;
+ const i=values.length-1;return {rsi:values[i],sma:smoothed[i],crossIndex,index:i};
+}
+function renderBuyGauge(hourCandles,quarterCandles){
+ const h=calculateCustomRsiSma(hourCandles),m=calculateCustomRsiSma(quarterCandles);
+ const label=$('buy-gauge-label'),scoreEl=$('buy-gauge-score'),needle=$('buy-gauge-needle');
+ if(!h||!m||h.rsi==null||h.sma==null||m.rsi==null||m.sma==null){label.textContent='DATEN NICHT AUSREICHEND';scoreEl.textContent='—';return;}
+ const hourDistance=Math.abs(h.rsi-h.sma),hourPenalty=Math.min(100,hourDistance/8*100);
+ const crossAge=m.crossIndex<0?Infinity:m.index-m.crossIndex;
+ let timingPenalty;
+ if(m.rsi<=m.sma)timingPenalty=Math.min(100,Math.abs(m.rsi-m.sma)/6*100);
+ else if(crossAge<=4)timingPenalty=Math.min(100,25+crossAge*18+Math.max(0,m.rsi-m.sma)*5);
+ else timingPenalty=100;
+ const score=Math.round((hourPenalty+timingPenalty)/2),angle=-90+score*1.8;
+ needle.setAttribute('transform','rotate('+angle.toFixed(1)+' 160 145)');scoreEl.textContent=score+'/100';
+ const freshCross=crossAge===0&&m.rsi>m.sma;let status,note;
+ if(freshCross&&hourDistance<=2.5){status='OPTIMALER KAUFMOMENT';note='Der 15M-RSI kreuzt gerade nach oben und der 1H-RSI liegt sehr nahe an seiner Glättung.';}
+ else if(score<=25){status='KAUFZEITPUNKT NÄHERT SICH';note='Beide Zeitebenen bewegen sich in Richtung der gewünschten Einstiegskombination.';}
+ else if(score<=50){status='ANNÄHERUNG';note='Der optimale Einstieg ist noch nicht erreicht. Beobachte, ob sich die Abstände weiter verringern.';}
+ else if(score<=75){status='EHER WARTEN';note='Mindestens eine der beiden Zeitebenen liegt noch merklich vom optimalen Einstieg entfernt.';}
+ else{status='WARTEN';note='Die Kombination aus 1H-Nähe und frischem 15M-Aufwärtskreuz liegt derzeit nicht vor.';}
+ label.textContent=status;
+ $('buy-gauge-1h').textContent='RSI '+h.rsi.toFixed(1)+' · SMA '+h.sma.toFixed(1)+' · Δ '+hourDistance.toFixed(1);
+ $('buy-gauge-15m').textContent='RSI '+m.rsi.toFixed(1)+' · SMA '+m.sma.toFixed(1)+(m.rsi>m.sma?' · darüber':' · darunter');
+ $('buy-gauge-note').textContent=note;
+}
+
 function drawRsi(candles){
  const host=$('rsi-chart');if(!host||!window.LightweightCharts)return;
  const L=window.LightweightCharts;
@@ -194,7 +233,7 @@ updateGreeting();setInterval(updateGreeting,10000);
 async function refresh(){
  const meta=coins[activeCoin];
  try{
-  let [ticker,raw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300')]);
+  let [ticker,raw,hourRaw,quarterRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300')]);
   $('sol-price').textContent=fmt(+ticker.lastPrice);
   const dailyChange=+ticker.priceChangePercent;
   $('sol-change').textContent=pct(dailyChange);
@@ -203,6 +242,7 @@ async function refresh(){
   if($('connection-status'))$('connection-status').textContent='LIVE';
   $('market-status').textContent='LIVE-DATEN';
   draw(raw);
+   renderBuyGauge(candles(hourRaw),candles(quarterRaw));
   if(activeCoin==='SOL'){let day=await api('/klines?symbol=SOLUSDT&interval=1d&limit=260');daily=candles(day);renderAnalysis()}
  }catch(e){if($('connection-status'))$('connection-status').textContent='OFFLINE';$('market-status').textContent='DATEN NICHT VERFÜGBAR';console.error(e)}
 }
