@@ -1738,3 +1738,19 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
 
 
 /* v1.09 — neutraler Standardstatus Abwarten */
+
+
+/* v1.11 — runde 360°-Timing-Uhr: Verkauf und Kauf gegenüberliegend */
+.buy-gauge-wrap-round{max-width:340px;margin:4px auto 0;}
+.buy-gauge-round{display:block;width:100%;height:auto;overflow:visible;}
+.buy-gauge-round .wait-gauge-track{stroke:#647b88;stroke-width:16;fill:none;opacity:.92}
+.buy-gauge-round .sell-gauge-track{stroke:#e45c68;stroke-width:16;fill:none;stroke-linecap:round}
+.buy-gauge-round .buy-gauge-track{stroke:#22c99a;stroke-width:16;fill:none;stroke-linecap:round}
+.buy-gauge-round .buy-gauge-end{font-size:9px;letter-spacing:.65px}
+.buy-gauge-round .sell-label{fill:#ff7886}
+.buy-gauge-round .buy-label{fill:#42e5b3}
+.buy-gauge-round .hold-label{fill:#9db1ba}
+.buy-gauge-round .buy-gauge-needle{stroke-width:3.5}
+.buy-gauge-round .buy-gauge-hub{r:9px}
+.buy-gauge-wrap-round .buy-gauge-readout{margin-top:-2px}
+@media(max-width:390px){.buy-gauge-wrap-round{max-width:320px}}
