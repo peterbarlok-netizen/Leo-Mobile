@@ -1,4 +1,4 @@
-const API='https://data-api.binance.vision/api/v3';const $=id=>document.getElementById(id);const fmt=n=>Number(n).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});const pct=n=>(n>=0?'+':'')+n.toFixed(2).replace('.',',')+' %';let interval='4h',daily=[],selected='defensiv',lastAnalysis=null,activeCoin='SOL',chartType='line',chartData=[],tvChart=null,tvSeries=null,emaSeries={},volumeSeries=null,rsiChart=null,rsiSeries=null,rsiGuideSeries=[],rsiResizeObserver=null,rsiScaleInitialized=false,chartSyncing=false,indicatorState={ema20:true,ema50:true,ema200:true,volume:true},chartNeedsFit=true,tvResizeObserver=null;
+const API='https://data-api.binance.vision/api/v3';const $=id=>document.getElementById(id);const fmt=n=>Number(n).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});const pct=n=>(n>=0?'+':'')+n.toFixed(2).replace('.',',')+' %';let interval='4h',daily=[],selected='defensiv',lastAnalysis=null,activeCoin='SOL',chartType='line',chartData=[],tvChart=null,tvSeries=null,emaSeries={},volumeSeries=null,rsiChart=null,rsiSeries=null,rsiGuideSeries=[],rsiResizeObserver=null,rsiScaleInitialized=false,analysisRsiChart=null,analysisRsiResizeObserver=null,analysisRsiSeries=null,analysisSmaSeries=null,analysisRsiGuides=[],chartSyncing=false,indicatorState={ema20:true,ema50:true,ema200:true,volume:true},chartNeedsFit=true,tvResizeObserver=null;
 async function api(path){let r=await fetch(API+path,{cache:'no-store'});if(!r.ok)throw Error('Binance HTTP '+r.status);return r.json()}
 function ema(a,p){if(a.length<p)return null;let v=a.slice(0,p).reduce((x,y)=>x+y,0)/p,k=2/(p+1);for(let i=p;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
 function atr(c,p=14){if(c.length<p+1)return null;let tr=[];for(let i=1;i<c.length;i++)tr.push(Math.max(c[i].h-c[i].l,Math.abs(c[i].h-c[i-1].c),Math.abs(c[i].l-c[i-1].c)));return tr.slice(-p).reduce((a,b)=>a+b,0)/p}
@@ -120,7 +120,7 @@ function calculateCustomRsiSma(cs,period=10,smooth=14){
  for(let i=period+smooth-1;i<src.length;i++){const w=values.slice(i-smooth+1,i+1);if(w.every(v=>v!==null))smoothed[i]=w.reduce((a,b)=>a+b,0)/smooth;}
  let crossIndex=-1;
  for(let i=1;i<values.length;i++)if(values[i]!=null&&smoothed[i]!=null&&values[i-1]!=null&&smoothed[i-1]!=null&&values[i-1]<=smoothed[i-1]&&values[i]>smoothed[i])crossIndex=i;
- const i=values.length-1;return {rsi:values[i],sma:smoothed[i],crossIndex,index:i};
+ const i=values.length-1;return {rsi:values[i],sma:smoothed[i],crossIndex,index:i,values,smoothed};
 }
 function renderBuyGauge(hourCandles,quarterCandles){
  const h=calculateCustomRsiSma(hourCandles),m=calculateCustomRsiSma(quarterCandles);
@@ -237,7 +237,25 @@ function drawRsi(candles){
  });
  if(tvChart){const range=tvChart.timeScale().getVisibleLogicalRange();if(range)try{rsiChart.timeScale().setVisibleLogicalRange(range)}catch(e){}}
 }
-function renderAnalysis(){let c=daily.slice(0,-1),cl=c.map(x=>x.c),last=cl.at(-1),e20=ema(cl,20),e50=ema(cl,50),e200=ema(cl,200),old=ema(cl.slice(0,-20),200),a=atr(c),mom=rsi(cl);lastAnalysis={last,e20,e50,e200,old,a,mom,above:last>e200,rising:e200>old};$('atr').textContent=a==null?'—':fmt(a);$('rsi').textContent=mom==null?'—':mom.toFixed(1);let checks=[['Tagesschluss über EMA200',last>e200],['EMA200 steigt',e200>old],['EMA20 über EMA50',e20>e50],['RSI 42–65',mom>=42&&mom<=65]];$('signal-word').textContent=last>e200&&e200>old?'SETUP AKTIV':'ABWARTEN';$('signal-reason').textContent=last>e200&&e200>old?'Tagestrend positiv. Einstieg erst nach bestätigtem Tagesabschluss und Folgetages-Open.':'Kein bestätigter EMA200-Aufwärtstrend. Kein Einstieg.';$('signal-checks').innerHTML=checks.map(([s,ok])=>'<li class="'+(ok?'pass':'fail')+'">'+(ok?'✓ ':'○ ')+s+'</li>').join('')+'<li>Initialer Stop: 3,5 ATR</li>'}
+function drawAnalysisRsi(cs){
+ const host=$('analysis-rsi-chart');if(!host||!window.LightweightCharts)return;
+ const calc=calculateCustomRsiSma(cs,10,14);if(!calc)return;
+ const L=window.LightweightCharts;
+ if(!analysisRsiChart){
+  analysisRsiChart=L.createChart(host,{width:Math.max(1,host.clientWidth),height:Math.max(1,host.clientHeight),autoSize:false,layout:{background:{type:'solid',color:'#06151d'},textColor:'#91aab5',fontFamily:'DM Sans, sans-serif',fontSize:9,attributionLogo:false},grid:{vertLines:{color:'rgba(18,57,67,.35)',style:2},horzLines:{color:'rgba(23,67,76,.5)',style:2}},rightPriceScale:{visible:true,borderColor:'#24515a',minimumWidth:38,autoScale:false,scaleMargins:{top:.08,bottom:.08}},timeScale:{visible:true,borderColor:'#24515a',timeVisible:false,secondsVisible:false,rightOffset:2,barSpacing:7,minBarSpacing:2},crosshair:{mode:L.CrosshairMode.Normal,vertLine:{color:'rgba(32,230,207,.5)',width:1,style:2},horzLine:{color:'rgba(32,230,207,.5)',width:1,style:2}},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{axisPressedMouseMove:{time:true,price:true},mouseWheel:true,pinch:true}});
+  analysisRsiSeries=analysisRsiChart.addSeries(L.LineSeries,{color:'#20e6cf',lineWidth:2,priceLineVisible:false,lastValueVisible:true,crosshairMarkerVisible:false,priceFormat:{type:'price',precision:1,minMove:.1}});
+  analysisSmaSeries=analysisRsiChart.addSeries(L.LineSeries,{color:'#e5b85c',lineWidth:2,priceLineVisible:false,lastValueVisible:true,crosshairMarkerVisible:false,priceFormat:{type:'price',precision:1,minMove:.1}});
+  [30,70].forEach(level=>{const line=analysisRsiChart.addSeries(L.LineSeries,{color:'rgba(145,170,181,.5)',lineWidth:1,lineStyle:L.LineStyle.Dashed,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});analysisRsiGuides.push(line)});
+  analysisRsiChart.priceScale('right').setAutoScale(false);analysisRsiChart.priceScale('right').setVisibleRange({from:0,to:100});
+  if(typeof ResizeObserver!=='undefined'){analysisRsiResizeObserver=new ResizeObserver(()=>{if(analysisRsiChart&&host.clientWidth&&host.clientHeight)analysisRsiChart.resize(host.clientWidth,host.clientHeight)});analysisRsiResizeObserver.observe(host)}
+ }
+ const rsiData=[],smaData=[];
+ calc.values.forEach((v,i)=>{const time=Math.floor(cs[i].t/1000);if(v!==null)rsiData.push({time,value:v});if(calc.smoothed[i]!==null)smaData.push({time,value:calc.smoothed[i]})});
+ analysisRsiSeries.setData(rsiData);analysisSmaSeries.setData(smaData);
+ analysisRsiGuides.forEach((line,i)=>line.setData(cs.map(c=>({time:Math.floor(c.t/1000),value:i===0?30:70}))));
+ analysisRsiChart.timeScale().fitContent();
+}
+function renderAnalysis(){let c=daily.slice(0,-1),cl=c.map(x=>x.c),last=cl.at(-1),e20=ema(cl,20),e50=ema(cl,50),e200=ema(cl,200),old=ema(cl.slice(0,-20),200),mom=rsi(cl);lastAnalysis={last,e20,e50,e200,old,mom,above:last>e200,rising:e200>old};drawAnalysisRsi(c);let checks=[['Tagesschluss über EMA200',last>e200],['EMA200 steigt',e200>old],['EMA20 über EMA50',e20>e50],['RSI 42–65',mom>=42&&mom<=65]];$('signal-word').textContent=last>e200&&e200>old?'SETUP AKTIV':'ABWARTEN';$('signal-reason').textContent=last>e200&&e200>old?'Tagestrend positiv. Einstieg erst nach bestätigtem Tagesabschluss und Folgetages-Open.':'Kein bestätigter EMA200-Aufwärtstrend. Kein Einstieg.';$('signal-checks').innerHTML=checks.map(([s,ok])=>'<li class="'+(ok?'pass':'fail')+'">'+(ok?'✓ ':'○ ')+s+'</li>').join('')+'<li>Initialer Stop: 3,5 ATR</li>'}
 
 const coins={SOL:{name:'Solana',symbol:'SOLUSDT',logo:'./assets/LEO_SOL_Solana.png'},BTC:{name:'Bitcoin',symbol:'BTCUSDT',logo:'./assets/LEO_BTC_Bitcoin.png'},LINK:{name:'Chainlink',symbol:'LINKUSDT',logo:'./assets/LEO_LINK_Chainlink.png'},SUI:{name:'Sui',symbol:'SUIUSDT',logo:'./assets/LEO_SUI_Sui.png'}};
 function updateGreeting(){const now=new Date();const days=['SONNTAG','MONTAG','DIENSTAG','MITTWOCH','DONNERSTAG','FREITAG','SAMSTAG'];const hour=now.getHours();const greeting=hour<11?'Guten Morgen':hour<18?'Guten Tag':'Guten Abend';const clock=now.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});const day=$('market-date-label');const title=$('greeting-title');if(day)day.textContent=days[now.getDay()]+' · '+clock;if(title)title.innerHTML=greeting+'<span>.</span>'}
