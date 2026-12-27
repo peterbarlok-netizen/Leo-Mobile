@@ -132,9 +132,11 @@ function renderBuyGauge(hourCandles,quarterCandles){
  const label=$('buy-gauge-label'),scoreEl=$('buy-gauge-score'),needle=$('buy-gauge-needle');
  if(!h||!m||h.rsi==null||h.sma==null||m.rsi==null||m.sma==null){label.textContent='DATEN NICHT AUSREICHEND';scoreEl.textContent='—';return;}
  const hourDistance=Math.abs(h.rsi-h.sma);
- const hourCrossDown=h.crossDownIndex===h.index;
- const quarterCrossDown=m.crossDownIndex===m.index;
- const quarterCrossUp=m.crossUpIndex===m.index;
+ // Signale gelten ausschließlich auf der letzten abgeschlossenen Kerze.
+ const hi=h.values.length-1,mi=m.values.length-1;
+ const hourCrossDown=hi>0&&h.values[hi-1]!=null&&h.smoothed[hi-1]!=null&&h.values[hi-1]>=h.smoothed[hi-1]&&h.values[hi]<h.smoothed[hi];
+ const quarterCrossDown=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]>=m.smoothed[mi-1]&&m.values[mi]<m.smoothed[mi];
+ const quarterCrossUp=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]<=m.smoothed[mi-1]&&m.values[mi]>m.smoothed[mi];
  const sellByHour=hourCrossDown;
  const sellByOverbought=h.rsi>75&&quarterCrossDown;
  const sellReady=sellByHour||sellByOverbought;
