@@ -1719,3 +1719,10 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
 .analysis-rsi-chart{height:190px;width:100%;position:relative;touch-action:pan-y;}
 .analysis-rsi-note{margin:5px 2px 0;color:#718f9a;font-size:9px;line-height:1.45;}
 @media(max-width:390px){.analysis-rsi-chart{height:175px}.analysis-rsi-heading h2{font-size:16px}}
+
+
+/* v1.07 — Umschalter für 1H- und 15M-RSI-Analyse */
+.analysis-rsi-controls{display:flex;gap:5px;padding:3px;border:1px solid rgba(37,91,101,.72);border-radius:10px;background:#04131b;}
+.analysis-rsi-interval{min-width:48px;padding:7px 9px;border:1px solid transparent;border-radius:7px;background:transparent;color:#8baab4;font:700 10px 'DM Sans',sans-serif;letter-spacing:.35px;}
+.analysis-rsi-interval.active{border-color:rgba(32,230,207,.5);background:linear-gradient(145deg,#10434a,#0a2b35);color:#e4ffff;box-shadow:0 0 10px rgba(32,230,207,.12);}
+@media(max-width:390px){.analysis-rsi-interval{min-width:44px;padding:7px 7px;font-size:9px}}
