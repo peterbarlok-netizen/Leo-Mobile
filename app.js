@@ -1,4 +1,4 @@
-const API='https://data-api.binance.vision/api/v3';const $=id=>document.getElementById(id);const fmt=n=>Number(n).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});const pct=n=>(n>=0?'+':'')+n.toFixed(2).replace('.',',')+' %';let interval='4h',daily=[],selected='defensiv',lastAnalysis=null,activeCoin='SOL',chartType='line',chartData=[],tvChart=null,tvSeries=null,emaSeries={},volumeSeries=null,rsiChart=null,rsiSeries=null,rsiSmaSeries=null,rsiGuideSeries=[],rsiResizeObserver=null,rsiScaleInitialized=false,analysisRsiChart=null,analysisRsiResizeObserver=null,analysisRsiSeries=null,analysisSmaSeries=null,analysisRsiGuides=[],analysisRsiInterval='1h',chartSyncing=false,indicatorState={ema20:true,ema50:true,ema200:true,volume:true},chartNeedsFit=true,tvResizeObserver=null;
+const API='https://data-api.binance.vision/api/v3';const $=id=>document.getElementById(id);const fmt=n=>Number(n).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});const pct=n=>(n>=0?'+':'')+n.toFixed(2).replace('.',',')+' %';let interval='4h',daily=[],selected='defensiv',lastAnalysis=null,activeCoin='SOL',chartType='line',chartData=[],tvChart=null,tvSeries=null,emaSeries={},volumeSeries=null,rsiChart=null,rsiSeries=null,rsiSmaSeries=null,rsiGuideSeries=[],rsiResizeObserver=null,rsiScaleInitialized=false,analysisRsiChart=null,analysisRsiResizeObserver=null,analysisRsiSeries=null,analysisSmaSeries=null,analysisRsiGuides=[],analysisRsiInterval='1h',overviewRsiInterval='1h',chartSyncing=false,indicatorState={ema20:true,ema50:true,ema200:true,volume:true},chartNeedsFit=true,tvResizeObserver=null;
 async function api(path){let r=await fetch(API+path,{cache:'no-store'});if(!r.ok)throw Error('Binance HTTP '+r.status);return r.json()}
 function ema(a,p){if(a.length<p)return null;let v=a.slice(0,p).reduce((x,y)=>x+y,0)/p,k=2/(p+1);for(let i=p;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
 function atr(c,p=14){if(c.length<p+1)return null;let tr=[];for(let i=1;i<c.length;i++)tr.push(Math.max(c[i].h-c[i].l,Math.abs(c[i].h-c[i-1].c),Math.abs(c[i].l-c[i-1].c)));return tr.slice(-p).reduce((a,b)=>a+b,0)/p}
@@ -90,8 +90,7 @@ function draw(raw){
    volumeSeries.setData(chartData.map(c=>({time:Math.floor(c.t/1000),value:c.v,color:c.c>=c.o?'rgba(40,224,176,.68)':'rgba(255,113,133,.68)'})));
   }catch(error){volumeSeries=null;console.warn('Volume konnte nicht geladen werden',error);}
  }
- if($('rsi-stage'))drawRsi(chartData);
-}
+ }
 function calculateRsiSeries(candles,period=14){
  if(candles.length<=period)return [];
  const out=[];let gain=0,loss=0;
@@ -242,16 +241,6 @@ function drawRsi(candles){
    rsiResizeObserver=new ResizeObserver(()=>{if(rsiChart&&host.clientWidth&&host.clientHeight)rsiChart.resize(host.clientWidth,host.clientHeight)});
    rsiResizeObserver.observe(host);
   }
-  if(tvChart){
-   tvChart.timeScale().subscribeVisibleLogicalRangeChange(range=>{
-    if(!range||chartSyncing||!rsiChart)return;
-    chartSyncing=true;try{rsiChart.timeScale().setVisibleLogicalRange(range)}catch(e){}chartSyncing=false;
-   });
-   rsiChart.timeScale().subscribeVisibleLogicalRangeChange(range=>{
-    if(!range||chartSyncing||!tvChart)return;
-    chartSyncing=true;try{tvChart.timeScale().setVisibleLogicalRange(range)}catch(e){}chartSyncing=false;
-   });
-  }
  }
  const calc=calculateCustomRsiSma(candles,10,14);if(!calc)return;
  const data=[],smaData=[];calc.values.forEach((v,i)=>{const time=Math.floor(candles[i].t/1000);if(v!==null)data.push({time,value:v});if(calc.smoothed[i]!==null)smaData.push({time,value:calc.smoothed[i]})});
@@ -270,7 +259,7 @@ function drawRsi(candles){
   const line=rsiChart.addSeries(L.LineSeries,{color:'rgba(145,170,181,.55)',lineWidth:1,lineStyle:L.LineStyle.Dashed,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
   line.setData(data.map(point=>({time:point.time,value:level})));rsiGuideSeries.push(line);
  });
- if(tvChart){const range=tvChart.timeScale().getVisibleLogicalRange();if(range)try{rsiChart.timeScale().setVisibleLogicalRange(range)}catch(e){}}
+ rsiChart.timeScale().fitContent();
 }
 function drawAnalysisRsi(cs){
  const host=$('analysis-rsi-chart');if(!host||!window.LightweightCharts)return;
@@ -299,7 +288,7 @@ updateGreeting();setInterval(updateGreeting,10000);
 async function refresh(){
  const meta=coins[activeCoin];
  try{
-  let [ticker,raw,hourRaw,quarterRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300')]);
+  let [ticker,raw,hourRaw,quarterRaw,overviewRsiRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300'),api('/klines?symbol='+meta.symbol+'&interval='+overviewRsiInterval+'&limit=300')]);
   $('sol-price').textContent=fmt(+ticker.lastPrice);
   const dailyChange=+ticker.priceChangePercent;
   $('sol-change').textContent=pct(dailyChange);
@@ -308,10 +297,16 @@ async function refresh(){
   if($('connection-status'))$('connection-status').textContent='LIVE';
   $('market-status').textContent='LIVE-DATEN';
   draw(raw);
+  if($('rsi-stage'))drawRsi(candles(overviewRsiRaw));
    renderBuyGauge(candles(hourRaw),candles(quarterRaw));
   if(activeCoin==='SOL'){let day=await api('/klines?symbol=SOLUSDT&interval=1d&limit=260');daily=candles(day);renderAnalysis(candles(analysisRsiInterval==='1h'?hourRaw:quarterRaw))}
  }catch(e){if($('connection-status'))$('connection-status').textContent='OFFLINE';$('market-status').textContent='DATEN NICHT VERFÜGBAR';console.error(e)}
 }
+document.querySelectorAll('[data-overview-rsi-interval]').forEach(b=>b.addEventListener('click',()=>{
+ overviewRsiInterval=b.dataset.overviewRsiInterval;
+ document.querySelectorAll('[data-overview-rsi-interval]').forEach(x=>{const active=x===b;x.classList.toggle('active',active);x.setAttribute('aria-pressed',String(active))});
+ refresh();
+}));
 document.querySelectorAll('[data-rsi-interval]').forEach(b=>b.addEventListener('click',()=>{
  analysisRsiInterval=b.dataset.rsiInterval;
  document.querySelectorAll('[data-rsi-interval]').forEach(x=>{const active=x===b;x.classList.toggle('active',active);x.setAttribute('aria-pressed',String(active))});
