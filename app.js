@@ -288,7 +288,8 @@ updateGreeting();setInterval(updateGreeting,10000);
 
 /* LEO Paper Trading – All-in SOL, RSI 10 / SMA 14, abgeschlossene Kerzen */
 const PAPER_KEY='leo-paper-portfolio-v123',PAPER_START=2000,PAPER_FEE=.001,PAPER_SLIPPAGE=.0005;
-function loadPaper(){try{const saved=JSON.parse(localStorage.getItem(PAPER_KEY));if(saved&&saved.version===1)return saved}catch(e){console.warn('Paper-Depot konnte nicht geladen werden',e)}return {version:1,initial:PAPER_START,cash:PAPER_START,position:null,trades:[],realized:0,lastSignalKey:null,startedAt:Date.now()}}
+function emptyPaper(){return {version:1,initial:PAPER_START,cash:PAPER_START,position:null,trades:[],realized:0,lastSignalKey:null,startedAt:Date.now()}}
+function loadPaper(){try{const saved=JSON.parse(localStorage.getItem(PAPER_KEY));const valid=saved&&saved.version===1&&Number.isFinite(saved.initial)&&saved.initial>0&&Number.isFinite(saved.cash)&&saved.cash>=0&&(saved.position===null||(saved.position&&Number.isFinite(saved.position.quantity)&&saved.position.quantity>0&&Number.isFinite(saved.position.entryPrice)&&Number.isFinite(saved.position.costBasis)))&&Array.isArray(saved.trades)&&saved.trades.every(t=>t&&['BUY','SELL'].includes(t.side)&&Number.isFinite(t.time)&&Number.isFinite(t.price)&&Number.isFinite(t.quantity)&&Number.isFinite(t.fee))&&Number.isFinite(saved.realized)&&Number.isFinite(saved.startedAt);if(valid)return saved;if(saved!==null)console.warn('Ungültiger Depot-Speicher erkannt – sichere Neuinitialisierung.')}catch(e){console.warn('Paper-Depot konnte nicht geladen werden',e)}return emptyPaper()}
 let paper=loadPaper(),paperLastPrice=0;
 function savePaper(){try{localStorage.setItem(PAPER_KEY,JSON.stringify(paper))}catch(e){console.error('Paper-Depot konnte nicht gespeichert werden',e);$('paper-status').textContent='Speicherfehler – Browser-Speicher prüfen.'}}
 function euro(n){return Number(n||0).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
@@ -344,7 +345,7 @@ renderPaper();
 async function refresh(){
  const meta=coins[activeCoin];
  try{
-  let [ticker,raw,hourRaw,quarterRaw,overviewRsiRaw,paperTickerRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300'),api('/klines?symbol='+meta.symbol+'&interval='+overviewRsiInterval+'&limit=300'),api('/ticker/price?symbol=SOLUSDT')]);
+  let [ticker,raw,hourRaw,quarterRaw,overviewRsiRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300'),api('/klines?symbol='+meta.symbol+'&interval='+overviewRsiInterval+'&limit=300')]);
   $('sol-price').textContent=fmt(+ticker.lastPrice);
   const dailyChange=+ticker.priceChangePercent;
   $('sol-change').textContent=pct(dailyChange);
@@ -355,7 +356,7 @@ async function refresh(){
   draw(raw);
   if($('rsi-stage'))drawRsi(candles(overviewRsiRaw));
    renderBuyGauge(candles(hourRaw),candles(quarterRaw));
-  paperLastPrice=+paperTickerRaw.price;if(activeCoin==='SOL')processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);else{try{const [paperHourRaw,paperQuarterRaw]=await Promise.all([api('/klines?symbol=SOLUSDT&interval=1h&limit=300'),api('/klines?symbol=SOLUSDT&interval=15m&limit=300')]);processPaperSignal(candles(paperHourRaw),candles(paperQuarterRaw),paperLastPrice)}catch(paperError){console.warn('SOL-Paper-Daten derzeit nicht verfügbar',paperError)}}renderPaper(paperLastPrice);
+  try{const paperTickerRaw=await api('/ticker/price?symbol=SOLUSDT');paperLastPrice=+paperTickerRaw.price;if(activeCoin==='SOL')processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);else{try{const [paperHourRaw,paperQuarterRaw]=await Promise.all([api('/klines?symbol=SOLUSDT&interval=1h&limit=300'),api('/klines?symbol=SOLUSDT&interval=15m&limit=300')]);processPaperSignal(candles(paperHourRaw),candles(paperQuarterRaw),paperLastPrice)}catch(paperError){console.warn('SOL-Paper-Daten derzeit nicht verfügbar',paperError)}}renderPaper(paperLastPrice)}catch(paperPriceError){console.warn('SOL-Paper-Kurs derzeit nicht verfügbar',paperPriceError);renderPaper()}
   if(activeCoin==='SOL'){let day=await api('/klines?symbol=SOLUSDT&interval=1d&limit=260');daily=candles(day);renderAnalysis(candles(analysisRsiInterval==='1h'?hourRaw:quarterRaw))}
  }catch(e){if($('connection-status'))$('connection-status').textContent='OFFLINE';$('market-status').textContent='DATEN NICHT VERFÜGBAR';console.error(e)}
 }
