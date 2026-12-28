@@ -340,10 +340,11 @@ function renderPaper(price=paperLastPrice){
 }
 $('paper-reset').addEventListener('click',()=>{if(!confirm('Virtuelles Depot wirklich auf 2.000 € zurücksetzen und die Trade-Historie löschen?'))return;paper={version:1,initial:PAPER_START,cash:PAPER_START,position:null,trades:[],realized:0,lastSignalKey:null,startedAt:Date.now()};savePaper();$('paper-status').textContent='Depot zurückgesetzt · wartet auf neues Signal';renderPaper(paperLastPrice)});
 renderPaper();
-\nasync function refresh(){
+
+async function refresh(){
  const meta=coins[activeCoin];
  try{
-  let [ticker,raw,hourRaw,quarterRaw,overviewRsiRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300'),api('/klines?symbol='+meta.symbol+'&interval='+overviewRsiInterval+'&limit=300')]);
+  let [ticker,raw,hourRaw,quarterRaw,overviewRsiRaw,paperTickerRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300'),api('/klines?symbol='+meta.symbol+'&interval='+overviewRsiInterval+'&limit=300'),api('/ticker/price?symbol=SOLUSDT')]);
   $('sol-price').textContent=fmt(+ticker.lastPrice);
   const dailyChange=+ticker.priceChangePercent;
   $('sol-change').textContent=pct(dailyChange);
@@ -353,7 +354,8 @@ renderPaper();
   $('market-status').textContent='LIVE-DATEN';
   draw(raw);
   if($('rsi-stage'))drawRsi(candles(overviewRsiRaw));
-   renderBuyGauge(candles(hourRaw),candles(quarterRaw));\n  paperLastPrice=+ticker.lastPrice;if(activeCoin==='SOL')processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);else{try{const [paperHourRaw,paperQuarterRaw]=await Promise.all([api('/klines?symbol=SOLUSDT&interval=1h&limit=300'),api('/klines?symbol=SOLUSDT&interval=15m&limit=300')]);processPaperSignal(candles(paperHourRaw),candles(paperQuarterRaw),paperLastPrice)}catch(paperError){console.warn('SOL-Paper-Daten derzeit nicht verfügbar',paperError)}}renderPaper(paperLastPrice);
+   renderBuyGauge(candles(hourRaw),candles(quarterRaw));
+  paperLastPrice=+paperTickerRaw.price;if(activeCoin==='SOL')processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);else{try{const [paperHourRaw,paperQuarterRaw]=await Promise.all([api('/klines?symbol=SOLUSDT&interval=1h&limit=300'),api('/klines?symbol=SOLUSDT&interval=15m&limit=300')]);processPaperSignal(candles(paperHourRaw),candles(paperQuarterRaw),paperLastPrice)}catch(paperError){console.warn('SOL-Paper-Daten derzeit nicht verfügbar',paperError)}}renderPaper(paperLastPrice);
   if(activeCoin==='SOL'){let day=await api('/klines?symbol=SOLUSDT&interval=1d&limit=260');daily=candles(day);renderAnalysis(candles(analysisRsiInterval==='1h'?hourRaw:quarterRaw))}
  }catch(e){if($('connection-status'))$('connection-status').textContent='OFFLINE';$('market-status').textContent='DATEN NICHT VERFÜGBAR';console.error(e)}
 }
