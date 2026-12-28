@@ -180,7 +180,7 @@ function renderBuyGauge(hourCandles,quarterCandles){
   phase=slope>=0?'RSI STEIGT':'RSI DREHT NACH UNTEN';
  }
  // Tatsächliche Signale bleiben Ereignisse; der Zeiger zeigt kontinuierlich den 1H-Zyklus.
- needle.setAttribute('transform','rotate('+angle.toFixed(1)+' 160 160)');
+ needle.style.transform='rotate('+(angle+180).toFixed(1)+'deg)';
  const status=sellReady?'VERKAUFEN':buyReady?'KAUFEN':'ABWARTEN';
  const note=sellReady
   ?(sellByHour?'Verkaufssignal frisch bestätigt: 1H-RSI hat SMA 14 von oben nach unten gekreuzt.':'Verkaufssignal frisch bestätigt: 1H-RSI über 75 und 15M-Abwärtskreuz.')
