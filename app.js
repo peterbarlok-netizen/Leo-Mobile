@@ -187,11 +187,7 @@ function renderBuyGauge(hourCandles,quarterCandles){
   :buyReady?'Kaufsignal frisch bestätigt: 1H-RSI nahe SMA 14 und 15M-Aufwärtskreuz.'
   :'Kein neues Kauf- oder Verkaufssignal. Die Zeigerposition zeigt die laufende 1H-RSI-Bewegung.';
  scoreEl.textContent=phase;
- label.textContent=status;
- $('buy-gauge-1h').textContent='RSI '+h.rsi.toFixed(1)+' · SMA '+h.sma.toFixed(1)+' · Δ '+hourDistance.toFixed(1)+(hourCrossDown?' · ABWÄRTSKREUZ':hourDistance<=2.5?' · NAH':'');
- $('buy-gauge-15m').textContent='RSI '+m.rsi.toFixed(1)+' · SMA '+m.sma.toFixed(1)+(quarterCrossDown?' · ABWÄRTSKREUZ':quarterCrossUp?' · AUFWÄRTSKREUZ':m.rsi>m.sma?' · darüber':' · darunter');
- $('buy-gauge-note').textContent=note;
-}
+ label.textContent=status;}
 function drawRsi(candles){
  const host=$('rsi-chart');if(!host||!window.LightweightCharts)return;
  const L=window.LightweightCharts;
