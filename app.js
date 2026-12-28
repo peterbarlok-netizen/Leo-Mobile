@@ -353,7 +353,7 @@ renderPaper();
   $('market-status').textContent='LIVE-DATEN';
   draw(raw);
   if($('rsi-stage'))drawRsi(candles(overviewRsiRaw));
-   renderBuyGauge(candles(hourRaw),candles(quarterRaw));\n  paperLastPrice=+ticker.lastPrice;processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);renderPaper(paperLastPrice);
+   renderBuyGauge(candles(hourRaw),candles(quarterRaw));\n  paperLastPrice=+ticker.lastPrice;if(activeCoin==='SOL')processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);else{try{const [paperHourRaw,paperQuarterRaw]=await Promise.all([api('/klines?symbol=SOLUSDT&interval=1h&limit=300'),api('/klines?symbol=SOLUSDT&interval=15m&limit=300')]);processPaperSignal(candles(paperHourRaw),candles(paperQuarterRaw),paperLastPrice)}catch(paperError){console.warn('SOL-Paper-Daten derzeit nicht verfügbar',paperError)}}renderPaper(paperLastPrice);
   if(activeCoin==='SOL'){let day=await api('/klines?symbol=SOLUSDT&interval=1d&limit=260');daily=candles(day);renderAnalysis(candles(analysisRsiInterval==='1h'?hourRaw:quarterRaw))}
  }catch(e){if($('connection-status'))$('connection-status').textContent='OFFLINE';$('market-status').textContent='DATEN NICHT VERFÜGBAR';console.error(e)}
 }
