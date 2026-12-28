@@ -1826,3 +1826,9 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
 .buy-gauge-signal-card .signal-meter[data-state="sell"] i.active{background:#ff6578;box-shadow:0 0 10px rgba(255,101,120,.45)}
 .buy-gauge-signal-card .signal-meter[data-state="buy"] i.active{background:#21dfb0;box-shadow:0 0 10px rgba(33,223,176,.45)}
 .buy-gauge-signal-card .signal-meter[data-state="waiting"] i.active{background:#e8c15d;box-shadow:0 0 10px rgba(232,193,93,.42)}
+
+/* v1.21 – Overview RSI matches the Analyse RSI 10 / SMA 14 styling */
+.overview-rsi-legend{display:flex;align-items:center;gap:14px;margin:0 2px 5px;color:#9bb5bf;font-size:10px}
+.overview-rsi-legend span{display:flex;align-items:center;gap:5px}
+.overview-rsi-legend i{display:inline-block;width:17px;height:2px;border-radius:2px;background:#20e6cf}
+.overview-rsi-legend .overview-sma-line{height:1px;background:#e5b85c}
