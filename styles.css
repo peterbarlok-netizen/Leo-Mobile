@@ -1807,3 +1807,10 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
 .buy-timing-panel-premium .buy-gauge-metric i{display:none}
 .buy-timing-panel-premium .buy-gauge-details-premium{gap:10px}
 @media(max-width:390px){.buy-timing-panel-premium .leo-dial-stage{margin-top:8px;margin-bottom:8px}.buy-timing-panel-premium .leo-dial-needle{width:2px;height:18%}.buy-timing-panel-premium .buy-gauge-metric{padding:11px 9px}.buy-timing-panel-premium .buy-gauge-metric strong{font-size:10.5px;line-height:1.45}}
+
+/* v1.17 – premium gold pointer with teal cloud aura, centered on the dial hub */
+.buy-timing-panel-premium .leo-dial-stage{isolation:isolate}
+.buy-timing-panel-premium .leo-dial-needle{position:absolute;z-index:4;left:50%;top:50%;width:100%;height:100%;border:0;background:transparent;box-shadow:none;border-radius:0;transform:translate(-50%,-50%) rotate(0deg);transform-origin:50% 50%;transition:transform .85s cubic-bezier(.2,.8,.2,1);pointer-events:none;filter:drop-shadow(0 0 5px rgba(255,195,68,.65))}
+.buy-timing-panel-premium .leo-dial-needle svg{display:block;width:100%;height:100%;overflow:visible}
+.buy-timing-panel-premium .leo-dial-needle::after{content:"";position:absolute;left:50%;top:50%;width:19%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(36,255,225,.24) 0%,rgba(36,255,225,.12) 36%,rgba(36,255,225,0) 72%);filter:blur(9px);pointer-events:none}
+@media(max-width:390px){.buy-timing-panel-premium .leo-dial-needle{width:100%;height:100%}}
