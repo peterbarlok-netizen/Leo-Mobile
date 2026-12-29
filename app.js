@@ -155,10 +155,11 @@ function renderBuyGauge(hourCandles,quarterCandles){
  const clamp=v=>Math.max(0,Math.min(1,v));
  let angle=0,phase='ABWARTEN';
  if(h.rsi<=h.sma){
-  // Direkte Kaufannäherung: bei 2,5 RSI-Punkten beginnt die grüne Zone (135°),
-  // bei SMA-Kontakt steht die Nadel mittig in der Kaufzone (90°).
-  angle=hourDistance<=2.5?90+45*(hourDistance/2.5):135+45*clamp((hourDistance-2.5)/7.5);
-  phase=hourDistance<=2.5?'KAUFZONE · RSI NAH AN SMA':'RSI UNTER SMA · WARTEN';
+  // RSI unter SMA: vom unteren linken Goldmarker (7 Uhr / 210°)
+  // linear Richtung BUY-Marker (3 Uhr / 90°). D=10 -> 7 Uhr,
+  // D=5 -> 5 Uhr, D=1,5 -> ca. 3:36 Uhr, D=0 -> 3 Uhr.
+  angle=90+120*clamp(hourDistance/10);
+  phase=hourDistance===0?'BUY-KREUZ · RSI AN SMA':'RSI UNTER SMA · KAUFSEITE';
  }else if(afterBuy&&h.rsi>=h.sma){
   if(slope>.05){
    const progress=clamp((h.rsi-anchor)/Math.max(8,high-anchor));
