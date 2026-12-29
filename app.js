@@ -1,4 +1,4 @@
-const API='https://data-api.binance.vision/api/v3';const $=id=>document.getElementById(id);const fmt=n=>Number(n).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});const pct=n=>(n>=0?'+':'')+n.toFixed(2).replace('.',',')+' %';let interval='4h',daily=[],selected='defensiv',lastAnalysis=null,activeCoin='SOL',chartType='line',chartData=[],tvChart=null,tvSeries=null,emaSeries={},volumeSeries=null,rsiChart=null,rsiSeries=null,rsiSmaSeries=null,rsiGuideSeries=[],rsiResizeObserver=null,rsiScaleInitialized=false,analysisRsiChart=null,analysisRsiResizeObserver=null,analysisRsiSeries=null,analysisSmaSeries=null,analysisRsiGuides=[],analysisRsiInterval='1h',overviewRsiInterval='1h',chartSyncing=false,indicatorState={ema20:true,ema50:true,ema200:true,volume:true},chartNeedsFit=true,tvResizeObserver=null;
+const API='https://data-api.binance.vision/api/v3';const $=id=>document.getElementById(id);const fmt=n=>Number(n).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});const pct=n=>(n>=0?'+':'')+n.toFixed(2).replace('.',',')+' %';let interval='4h',daily=[],selected='defensiv',lastAnalysis=null,activeCoin='SOL',chartType='line',chartData=[],tvChart=null,tvSeries=null,emaSeries={},volumeSeries=null,rsiChart=null,rsiSeries=null,rsiSmaSeries=null,rsiGuideSeries=[],rsiResizeObserver=null,rsiScaleInitialized=false,analysisRsiChart=null,analysisRsiResizeObserver=null,analysisRsiSeries=null,analysisSmaSeries=null,analysisRsiGuides=[],analysisRsiInterval='1h',chartSyncing=false,indicatorState={ema20:true,ema50:true,ema200:true,volume:true},chartNeedsFit=true,tvResizeObserver=null;
 async function api(path){let r=await fetch(API+path,{cache:'no-store'});if(!r.ok)throw Error('Binance HTTP '+r.status);return r.json()}
 function ema(a,p){if(a.length<p)return null;let v=a.slice(0,p).reduce((x,y)=>x+y,0)/p,k=2/(p+1);for(let i=p;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
 function atr(c,p=14){if(c.length<p+1)return null;let tr=[];for(let i=1;i<c.length;i++)tr.push(Math.max(c[i].h-c[i].l,Math.abs(c[i].h-c[i-1].c),Math.abs(c[i].l-c[i-1].c)));return tr.slice(-p).reduce((a,b)=>a+b,0)/p}
@@ -131,52 +131,16 @@ function renderBuyGauge(hourCandles,quarterCandles){
  const label=$('buy-gauge-signal-word'),reason=$('buy-gauge-signal-reason'),meter=$('buy-gauge-signal-meter'),needle=$('buy-gauge-needle');
  if(!h||!m||h.rsi==null||h.sma==null||m.rsi==null||m.sma==null){label.textContent='ABWARTEN';reason.textContent='Nicht genügend abgeschlossene RSI-Daten für eine Signalbestätigung.';meter.dataset.state='waiting';return;}
  const hourDistance=Math.abs(h.rsi-h.sma);
- // Signale gelten ausschließlich auf der letzten abgeschlossenen Kerze.
- const hi=h.values.length-1,mi=m.values.length-1;
- const hourCrossDown=hi>0&&h.values[hi-1]!=null&&h.smoothed[hi-1]!=null&&h.values[hi-1]>=h.smoothed[hi-1]&&h.values[hi]<h.smoothed[hi];
- const quarterCrossDown=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]>=m.smoothed[mi-1]&&m.values[mi]<m.smoothed[mi];
- const quarterCrossUp=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]<=m.smoothed[mi-1]&&m.values[mi]>m.smoothed[mi];
- const sellByHour=hourCrossDown;
- const sellByOverbought=h.rsi>75&&quarterCrossDown;
- const sellReady=sellByHour||sellByOverbought;
- const buyReady=hourDistance<=2.5&&quarterCrossUp;
- const values=h.values,smoothed=h.smoothed,last=values.length-1;
- const lastUp=h.crossUpIndex,lastDown=h.crossDownIndex;
- const afterSell=lastDown>=0&&lastDown>lastUp;
- const afterBuy=lastUp>=0&&lastUp>lastDown;
- const crossIndex=afterSell?lastDown:afterBuy?lastUp:Math.max(0,last-12);
- const anchor=values[crossIndex]??h.rsi;
- const recent=values.slice(Math.max(crossIndex,last-3),last+1).filter(v=>v!=null);
- const slope=recent.length>1?recent[recent.length-1]-recent[0]:0;
- const since=values.slice(crossIndex,last+1).filter(v=>v!=null);
- const low=since.length?Math.min(...since):h.rsi;
- const high=since.length?Math.max(...since):h.rsi;
+ // Die Skala folgt direkt dem Abstand des 1H-RSI zur SMA14.
+ // Bei 2,5 Punkten beginnt der grüne Bereich; bei 0 liegt die Nadel mittig darin.
  const clamp=v=>Math.max(0,Math.min(1,v));
- let angle=0,phase='ABWARTEN';
- if(afterSell&&h.rsi<=h.sma){
-  if(slope<-.05){
-   const progress=clamp((anchor-h.rsi)/Math.max(8,anchor-low));
-   angle=270-90*progress;phase='RSI FÄLLT · NACH VERKAUF';
-  }else{
-   const progress=clamp((h.rsi-low)/Math.max(2,h.sma-low));
-   angle=180-90*progress;phase='RSI ERHOLT SICH · RICHTUNG KAUF';
-  }
- }else if(afterBuy&&h.rsi>=h.sma){
-  if(slope>.05){
-   const progress=clamp((h.rsi-anchor)/Math.max(8,high-anchor));
-   angle=90-90*progress;phase='RSI STEIGT · ÜBER KAUFSIGNAL';
-  }else{
-   const progress=clamp((high-h.rsi)/Math.max(2,high-h.sma));
-   angle=0-90*progress;phase='RSI DREHT · RICHTUNG VERKAUF';
-  }
- }else if(h.rsi<h.sma){
-  const progress=clamp((h.rsi-low)/Math.max(2,h.sma-low));
-  angle=slope>=0?180-90*progress:270-90*clamp((anchor-h.rsi)/Math.max(8,anchor-low));
-  phase=slope>=0?'RSI ERHOLT SICH':'RSI FÄLLT';
+ let angle;
+ if(h.rsi<=h.sma){
+  const progress=clamp((2.5-hourDistance)/2.5);
+  angle=180-45*progress; // 2,5 Punkte = 135° (Beginn Grün), SMA-Kontakt = 90°.
  }else{
-  const progress=clamp((h.rsi-h.sma)/Math.max(2,high-h.sma));
-  angle=slope>=0?90-90*progress:-90*progress;
-  phase=slope>=0?'RSI STEIGT':'RSI DREHT NACH UNTEN';
+  const progress=clamp(hourDistance/10);
+  angle=90-90*progress; // Oberhalb der SMA wandert die Nadel aus Grün nach oben.
  }
  // Tatsächliche Signale bleiben Ereignisse; der Zeiger zeigt kontinuierlich den 1H-Zyklus.
  needle.style.transform='translate(-50%,-50%) rotate('+angle.toFixed(1)+'deg)';
@@ -345,7 +309,7 @@ renderPaper();
 async function refresh(){
  const meta=coins[activeCoin];
  try{
-  let [ticker,raw,hourRaw,quarterRaw,overviewRsiRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300'),api('/klines?symbol='+meta.symbol+'&interval='+overviewRsiInterval+'&limit=300')]);
+  let [ticker,raw,hourRaw,quarterRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300')]);
   $('sol-price').textContent=fmt(+ticker.lastPrice);
   const dailyChange=+ticker.priceChangePercent;
   $('sol-change').textContent=pct(dailyChange);
@@ -354,17 +318,12 @@ async function refresh(){
   if($('connection-status'))$('connection-status').textContent='LIVE';
   $('market-status').textContent='LIVE-DATEN';
   draw(raw);
-  if($('rsi-stage'))drawRsi(candles(overviewRsiRaw));
+  if($('rsi-stage'))drawRsi(candles(raw));
    renderBuyGauge(candles(hourRaw),candles(quarterRaw));
   try{const paperTickerRaw=await api('/ticker/price?symbol=SOLUSDT');paperLastPrice=+paperTickerRaw.price;if(activeCoin==='SOL')processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);else{try{const [paperHourRaw,paperQuarterRaw]=await Promise.all([api('/klines?symbol=SOLUSDT&interval=1h&limit=300'),api('/klines?symbol=SOLUSDT&interval=15m&limit=300')]);processPaperSignal(candles(paperHourRaw),candles(paperQuarterRaw),paperLastPrice)}catch(paperError){console.warn('SOL-Paper-Daten derzeit nicht verfügbar',paperError)}}renderPaper(paperLastPrice)}catch(paperPriceError){console.warn('SOL-Paper-Kurs derzeit nicht verfügbar',paperPriceError);renderPaper()}
   if(activeCoin==='SOL'){let day=await api('/klines?symbol=SOLUSDT&interval=1d&limit=260');daily=candles(day);renderAnalysis(candles(analysisRsiInterval==='1h'?hourRaw:quarterRaw))}
  }catch(e){if($('connection-status'))$('connection-status').textContent='OFFLINE';$('market-status').textContent='DATEN NICHT VERFÜGBAR';console.error(e)}
 }
-document.querySelectorAll('[data-overview-rsi-interval]').forEach(b=>b.addEventListener('click',()=>{
- overviewRsiInterval=b.dataset.overviewRsiInterval;
- document.querySelectorAll('[data-overview-rsi-interval]').forEach(x=>{const active=x===b;x.classList.toggle('active',active);x.setAttribute('aria-pressed',String(active))});
- refresh();
-}));
 document.querySelectorAll('[data-rsi-interval]').forEach(b=>b.addEventListener('click',()=>{
  analysisRsiInterval=b.dataset.rsiInterval;
  document.querySelectorAll('[data-rsi-interval]').forEach(x=>{const active=x===b;x.classList.toggle('active',active);x.setAttribute('aria-pressed',String(active))});
