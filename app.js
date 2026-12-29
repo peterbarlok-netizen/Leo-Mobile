@@ -241,7 +241,7 @@ function drawRsi(candles){
  }
  [30,70].forEach(level=>{
   const line=rsiChart.addSeries(L.LineSeries,{color:'rgba(145,170,181,.55)',lineWidth:1,lineStyle:L.LineStyle.Dashed,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
-  line.setData(data.map(point=>({time:point.time,value:level})));rsiGuideSeries.push(line);
+  line.setData(candles.map(c=>({time:Math.floor(c.t/1000),value:level})));rsiGuideSeries.push(line);
  });
  rsiChart.timeScale().fitContent();
  if(tvChart&&tvChart.timeScale){
