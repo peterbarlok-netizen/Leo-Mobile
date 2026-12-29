@@ -285,10 +285,10 @@ function paperSignal(hourCandles,quarterCandles){
  if(!h||!m)return null;
  const hi=h.values.length-1,mi=m.values.length-1;
  const hourDown=hi>0&&h.values[hi-1]!=null&&h.smoothed[hi-1]!=null&&h.values[hi-1]>=h.smoothed[hi-1]&&h.values[hi]<h.smoothed[hi];
+ const hourUp=hi>0&&h.values[hi-1]!=null&&h.smoothed[hi-1]!=null&&h.values[hi-1]<=h.smoothed[hi-1]&&h.values[hi]>h.smoothed[hi];
  const quarterDown=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]>=m.smoothed[mi-1]&&m.values[mi]<m.smoothed[mi];
- const quarterUp=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]<=m.smoothed[mi-1]&&m.values[mi]>m.smoothed[mi];
- const sellHour=hourDown,sellOverbought=h.rsi>75&&quarterDown,buy=Math.abs(h.rsi-h.sma)<=2.5&&quarterUp;
- return {side:sellHour||sellOverbought?'SELL':buy?'BUY':null,reason:sellHour?'1H-RSI kreuzt SMA 14 abwärts':sellOverbought?'1H-RSI über 75 und 15M-Abwärtskreuz':'1H-RSI nahe SMA 14 und 15M-Aufwärtskreuz',hourTime:hourCandles.at(-2).t,quarterTime:quarterCandles.at(-2).t};
+ const sellHour=hourDown,sellOverbought=h.rsi>75&&quarterDown,buy=hourUp;
+ return {side:sellHour||sellOverbought?'SELL':buy?'BUY':null,reason:sellHour?'1H-RSI kreuzt SMA 14 abwärts':sellOverbought?'1H-RSI über 75 und 15M-Abwärtskreuz':'1H-RSI kreuzt SMA 14 aufwärts',hourTime:hourCandles.at(-2).t,quarterTime:quarterCandles.at(-2).t};
 }
 function executePaperSignal(signal,price){
  if(!signal||!signal.side||!Number.isFinite(price)||price<=0)return;
