@@ -149,9 +149,17 @@ function renderBuyGauge(hourCandles,quarterCandles){
   const useQuarter=h.rsi>70;
   const source=useQuarter?m:h;
   const distance=Math.max(0,source.rsi-source.sma);
-  // D=10 -> 1 Uhr (30°), D=5 -> 11 Uhr (60°),
-  // D=1,5 -> ca. 9:30 Uhr (85,5°), D=0 -> 9 Uhr (90°).
-  angle=90-60*clamp(distance/10);
+  // Verkaufsseite nach den festgelegten Stützpunkten:
+  // D=10 -> 1 Uhr (30°), D=5 -> 11 Uhr (-30°),
+  // D=1,5 -> 9:30 Uhr (-75°), D=0 -> 9 Uhr (-90°).
+  // Zwischen den Punkten wird jeweils linear interpoliert.
+  const sellPoints=[{d:0,a:-90},{d:1.5,a:-75},{d:5,a:-30},{d:10,a:30}];
+  const d= Math.min(10,distance);
+  let segment=sellPoints.length-2;
+  for(let i=0;i<sellPoints.length-1;i++){if(d<=sellPoints[i+1].d){segment=i;break;}}
+  const p0=sellPoints[segment],p1=sellPoints[segment+1];
+  const t=(d-p0.d)/(p1.d-p0.d);
+  angle=p0.a+(p1.a-p0.a)*t;
   phase=useQuarter?'RSI 1H > 70 · ZEIGER FOLGT 15M':'RSI 1H ÜBER SMA · VERKAUFSSEITE';
  }
  needle.style.transform='translate(-50%,-50%) rotate('+angle.toFixed(1)+'deg)';
