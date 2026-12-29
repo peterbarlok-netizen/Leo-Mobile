@@ -128,8 +128,8 @@ function calculateCustomRsiSma(cs,period=10,smooth=14){
 function renderBuyGauge(hourCandles,quarterCandles){
  // Nur abgeschlossene Kerzen bewerten: keine flackernden Intrabar-Signale.
  const h=calculateCustomRsiSma(hourCandles.slice(0,-1)),m=calculateCustomRsiSma(quarterCandles.slice(0,-1));
- const label=$('buy-gauge-signal-word'),reason=$('buy-gauge-signal-reason'),meter=$('buy-gauge-signal-meter'),needle=$('buy-gauge-needle');
- if(!h||!m||h.rsi==null||h.sma==null||m.rsi==null||m.sma==null){label.textContent='ABWARTEN';reason.textContent='Nicht genügend abgeschlossene RSI-Daten für eine Signalbestätigung.';meter.dataset.state='waiting';return;}
+ const needle=$('buy-gauge-needle');
+ if(!h||!m||h.rsi==null||h.sma==null||m.rsi==null||m.sma==null)return;
  const hourDistance=Math.abs(h.rsi-h.sma);
  // Signale gelten ausschließlich auf der letzten abgeschlossenen Kerze.
  const hi=h.values.length-1,mi=m.values.length-1;
@@ -180,15 +180,7 @@ function renderBuyGauge(hourCandles,quarterCandles){
  }
  // Tatsächliche Signale bleiben Ereignisse; der Zeiger zeigt kontinuierlich den 1H-Zyklus.
  needle.style.transform='translate(-50%,-50%) rotate('+angle.toFixed(1)+'deg)';
- const status=sellReady?'VERKAUFEN':buyReady?'KAUFEN':'ABWARTEN';
- const note=sellReady
-  ?(sellByHour?'Verkaufssignal frisch bestätigt: 1H-RSI hat SMA 14 von oben nach unten gekreuzt.':'Verkaufssignal frisch bestätigt: 1H-RSI über 75 und 15M-Abwärtskreuz.')
-  :buyReady?'Kaufsignal frisch bestätigt: 1H-RSI nahe SMA 14 und 15M-Aufwärtskreuz.'
-  :'Kein neues Kauf- oder Verkaufssignal. Die Zeigerposition zeigt die laufende 1H-RSI-Bewegung.';
- reason.textContent=note;
- label.textContent=status;
- meter.dataset.state=sellReady?'sell':buyReady?'buy':'waiting';
- [...meter.children].forEach((segment,index)=>{segment.className=index===Math.min(4,Math.max(0,Math.floor(((angle+360)%360)/72)))?'active':'';});}
+}
 function drawRsi(candles){
  const host=$('rsi-chart');if(!host||!window.LightweightCharts)return;
  const L=window.LightweightCharts;
