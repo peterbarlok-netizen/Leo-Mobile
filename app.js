@@ -323,11 +323,22 @@ renderPaper();
  let trade=paper.trades.find(t=>t.signalId===signalId);
  if(!trade)trade=paper.trades.find(t=>t.side==='BUY'&&Math.abs(t.time-signalTime)<60*60*1000);
  if(trade){
-  trade.signalId=signalId;trade.price=59.16;trade.marketPrice=59.16;
-  trade.reason='Manueller Kauf · 1H-RSI kreuzt SMA 14 aufwärts · vereinbarter Kaufkurs 59,16 USDT';
-  if(paper.position&&Math.abs((paper.position.entryTime||trade.time)-trade.time)<60*60*1000)paper.position.entryPrice=59.16;
+  // Korrigierter historischer Kauf: 59,16 USDT ist der vereinbarte Ausführungskurs.
+  // Menge wird aus dem ursprünglichen Einsatz abzüglich der 0,10-%-Kaufgebühr neu berechnet.
+  const correctedPrice=59.16;
+  const originalCost=Number(paper.position?.costBasis||trade.quantity*trade.price+trade.fee||PAPER_START);
+  const correctedFee=originalCost*PAPER_FEE;
+  const correctedQuantity=(originalCost-correctedFee)/correctedPrice;
+  trade.signalId=signalId;trade.price=correctedPrice;trade.marketPrice=correctedPrice;
+  trade.quantity=correctedQuantity;trade.fee=correctedFee;
+  trade.reason='Manueller Kauf · 1H-RSI kreuzt SMA 14 aufwärts · vereinbarter Ausführungskurs 59,16 USDT';
+  if(paper.position&&Math.abs((paper.position.entryTime||trade.time)-trade.time)<60*60*1000){
+   paper.position.entryPrice=correctedPrice;
+   paper.position.quantity=correctedQuantity;
+   paper.position.costBasis=originalCost;
+  }
   savePaper();renderPaper(paperLastPrice);
-  $('paper-status').textContent='Historischer Kaufkurs auf 59,16 USDT korrigiert';
+  $('paper-status').textContent='Historischer Kaufkurs und SOL-Menge auf 59,16 USDT korrigiert';
   return;
  }
  if(paper.position||paper.trades.length||Math.abs(paper.cash-paper.initial)>0.000001)return;
