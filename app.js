@@ -153,14 +153,11 @@ function renderBuyGauge(hourCandles,quarterCandles){
  const high=since.length?Math.max(...since):h.rsi;
  const clamp=v=>Math.max(0,Math.min(1,v));
  let angle=0,phase='ABWARTEN';
- if(afterSell&&h.rsi<=h.sma){
-  if(slope<-.05){
-   const progress=clamp((anchor-h.rsi)/Math.max(8,anchor-low));
-   angle=270-90*progress;phase='RSI FÄLLT · NACH VERKAUF';
-  }else{
-   const progress=clamp((h.rsi-low)/Math.max(2,h.sma-low));
-   angle=180-90*progress;phase='RSI ERHOLT SICH · RICHTUNG KAUF';
-  }
+ if(h.rsi<=h.sma){
+  // Direkte Kaufannäherung: bei 2,5 RSI-Punkten beginnt die grüne Zone (135°),
+  // bei SMA-Kontakt steht die Nadel mittig in der Kaufzone (90°).
+  angle=hourDistance<=2.5?90+45*(hourDistance/2.5):135+45*clamp((hourDistance-2.5)/7.5);
+  phase=hourDistance<=2.5?'KAUFZONE · RSI NAH AN SMA':'RSI UNTER SMA · WARTEN';
  }else if(afterBuy&&h.rsi>=h.sma){
   if(slope>.05){
    const progress=clamp((h.rsi-anchor)/Math.max(8,high-anchor));
