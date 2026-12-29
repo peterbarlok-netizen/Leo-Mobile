@@ -1,5 +1,5 @@
-const CACHE='leo-mobile-v125';
-const FILES=['./','./index.html','./styles.css?v=125','./app.js?v=125','./manifest.webmanifest','./assets/LEO_SOL_Solana.png','./assets/LEO_BTC_Bitcoin.png','./assets/LEO_LINK_Chainlink.png','./assets/LEO_SUI_Sui.png','./assets/a_vivid_high_contrast_digital_illustration_identi.png','./assets/leo-timing-dial.png?v=125'];
+const CACHE='leo-mobile-v126';
+const FILES=['./','./index.html','./styles.css?v=126','./app.js?v=126','./manifest.webmanifest','./assets/LEO_SOL_Solana.png','./assets/LEO_BTC_Bitcoin.png','./assets/LEO_LINK_Chainlink.png','./assets/LEO_SUI_Sui.png','./assets/a_vivid_high_contrast_digital_illustration_identi.png','./assets/leo-timing-dial.png?v=126'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('leo-mobile-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
