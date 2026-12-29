@@ -127,58 +127,35 @@ function calculateCustomRsiSma(cs,period=10,smooth=14){
 }
 function renderBuyGauge(hourCandles,quarterCandles){
  // Nur abgeschlossene Kerzen bewerten: keine flackernden Intrabar-Signale.
- const h=calculateCustomRsiSma(hourCandles.slice(0,-1)),m=calculateCustomRsiSma(quarterCandles.slice(0,-1));
+ const h=calculateCustomRsiSma(hourCandles.slice(0,-1),10,14),m=calculateCustomRsiSma(quarterCandles.slice(0,-1),10,14);
  const needle=$('buy-gauge-needle');
  if(!h||!m||h.rsi==null||h.sma==null||m.rsi==null||m.sma==null)return;
- const hourDistance=Math.abs(h.rsi-h.sma);
- // Signale gelten ausschließlich auf der letzten abgeschlossenen Kerze.
  const hi=h.values.length-1,mi=m.values.length-1;
  const hourCrossDown=hi>0&&h.values[hi-1]!=null&&h.smoothed[hi-1]!=null&&h.values[hi-1]>=h.smoothed[hi-1]&&h.values[hi]<h.smoothed[hi];
  const hourCrossUp=hi>0&&h.values[hi-1]!=null&&h.smoothed[hi-1]!=null&&h.values[hi-1]<=h.smoothed[hi-1]&&h.values[hi]>h.smoothed[hi];
  const quarterCrossDown=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]>=m.smoothed[mi-1]&&m.values[mi]<m.smoothed[mi];
- const quarterCrossUp=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]<=m.smoothed[mi-1]&&m.values[mi]>m.smoothed[mi];
  const sellByHour=hourCrossDown;
  const sellByOverbought=h.rsi>75&&quarterCrossDown;
- const sellReady=sellByHour||sellByOverbought;
  const buyReady=hourCrossUp;
- const values=h.values,smoothed=h.smoothed,last=values.length-1;
- const lastUp=h.crossUpIndex,lastDown=h.crossDownIndex;
- const afterSell=lastDown>=0&&lastDown>lastUp;
- const afterBuy=lastUp>=0&&lastUp>lastDown;
- const crossIndex=afterSell?lastDown:afterBuy?lastUp:Math.max(0,last-12);
- const anchor=values[crossIndex]??h.rsi;
- const recent=values.slice(Math.max(crossIndex,last-3),last+1).filter(v=>v!=null);
- const slope=recent.length>1?recent[recent.length-1]-recent[0]:0;
- const since=values.slice(crossIndex,last+1).filter(v=>v!=null);
- const low=since.length?Math.min(...since):h.rsi;
- const high=since.length?Math.max(...since):h.rsi;
  const clamp=v=>Math.max(0,Math.min(1,v));
  let angle=0,phase='ABWARTEN';
  if(h.rsi<=h.sma){
-  // RSI unter SMA: vom unteren linken Goldmarker (7 Uhr / 210°)
-  // linear Richtung BUY-Marker (3 Uhr / 90°). D=10 -> 7 Uhr,
-  // D=5 -> 5 Uhr, D=1,5 -> ca. 3:36 Uhr, D=0 -> 3 Uhr.
-  angle=90+120*clamp(hourDistance/10);
-  phase=hourDistance===0?'BUY-KREUZ · RSI AN SMA':'RSI UNTER SMA · KAUFSEITE';
- }else if(afterBuy&&h.rsi>=h.sma){
-  if(slope>.05){
-   const progress=clamp((h.rsi-anchor)/Math.max(8,high-anchor));
-   angle=90-90*progress;phase='RSI STEIGT · ÜBER KAUFSIGNAL';
-  }else{
-   const progress=clamp((high-h.rsi)/Math.max(2,high-h.sma));
-   angle=0-90*progress;phase='RSI DREHT · RICHTUNG VERKAUF';
-  }
- }else if(h.rsi<h.sma){
-  const progress=clamp((h.rsi-low)/Math.max(2,h.sma-low));
-  angle=slope>=0?180-90*progress:270-90*clamp((anchor-h.rsi)/Math.max(8,anchor-low));
-  phase=slope>=0?'RSI ERHOLT SICH':'RSI FÄLLT';
+  // Kaufseite bleibt ausschließlich an RSI 1H gekoppelt.
+  const distance=h.sma-h.rsi;
+  angle=90+120*clamp(distance/10);
+  phase=distance===0?'BUY-KREUZ · RSI AN SMA':'RSI 1H UNTER SMA · KAUFSEITE';
  }else{
-  const progress=clamp((h.rsi-h.sma)/Math.max(2,high-h.sma));
-  angle=slope>=0?90-90*progress:-90*progress;
-  phase=slope>=0?'RSI STEIGT':'RSI DREHT NACH UNTEN';
+  // Verkaufsseite: gleiche Zeigerbewegung, Datenquelle wechselt bei RSI 1H > 70.
+  const useQuarter=h.rsi>70;
+  const source=useQuarter?m:h;
+  const distance=Math.max(0,source.rsi-source.sma);
+  // D=10 -> 1 Uhr (30°), D=5 -> 11 Uhr (60°),
+  // D=1,5 -> ca. 9:30 Uhr (85,5°), D=0 -> 9 Uhr (90°).
+  angle=90-60*clamp(distance/10);
+  phase=useQuarter?'RSI 1H > 70 · ZEIGER FOLGT 15M':'RSI 1H ÜBER SMA · VERKAUFSSEITE';
  }
- // Tatsächliche Signale bleiben Ereignisse; der Zeiger zeigt kontinuierlich den 1H-Zyklus.
  needle.style.transform='translate(-50%,-50%) rotate('+angle.toFixed(1)+'deg)';
+ needle.dataset.phase=phase;
 }
 function drawRsi(candles){
  const host=$('rsi-chart');if(!host||!window.LightweightCharts)return;
