@@ -225,19 +225,18 @@ function drawRsi(candles){
  rsiChart.timeScale().fitContent();
 }
 function drawAnalysisRsi(cs){
- const host=$('analysis-rsi-chart');if(!host||!window.LightweightCharts)return;
+ const host=$('analysis-rsi-chart');if(!host||!window.LightweightCharts||!Array.isArray(cs)||cs.length<25)return;
  const calc=calculateCustomRsiSma(cs,10,14);if(!calc)return;
  const L=window.LightweightCharts;
  if(!analysisRsiChart){
-  analysisRsiChart=L.createChart(host,{width:Math.max(1,host.clientWidth),height:Math.max(1,host.clientHeight),autoSize:false,layout:{background:{type:'solid',color:'#06151d'},textColor:'#91aab5',fontFamily:'DM Sans, sans-serif',fontSize:9,attributionLogo:false},grid:{vertLines:{color:'rgba(18,57,67,.35)',style:2},horzLines:{color:'rgba(23,67,76,.5)',style:2}},rightPriceScale:{visible:true,borderColor:'#24515a',minimumWidth:38,autoScale:false,scaleMargins:{top:.08,bottom:.08}},timeScale:{visible:true,borderColor:'#24515a',timeVisible:false,secondsVisible:false,rightOffset:2,barSpacing:7,minBarSpacing:2},crosshair:{mode:L.CrosshairMode.Normal,vertLine:{color:'rgba(32,230,207,.5)',width:1,style:2},horzLine:{color:'rgba(32,230,207,.5)',width:1,style:2}},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{axisPressedMouseMove:{time:true,price:true},mouseWheel:true,pinch:true}});
+  analysisRsiChart=L.createChart(host,{autoSize:true,layout:{background:{type:'solid',color:'#06151d'},textColor:'#91aab5',fontFamily:'DM Sans, sans-serif',fontSize:9,attributionLogo:false},grid:{vertLines:{color:'rgba(18,57,67,.35)',style:2},horzLines:{color:'rgba(23,67,76,.5)',style:2}},rightPriceScale:{visible:true,borderColor:'#24515a',minimumWidth:38,autoScale:true,scaleMargins:{top:.08,bottom:.08}},timeScale:{visible:true,borderColor:'#24515a',timeVisible:false,secondsVisible:false,rightOffset:2,barSpacing:7,minBarSpacing:2},crosshair:{mode:L.CrosshairMode.Normal,vertLine:{color:'rgba(32,230,207,.5)',width:1,style:2},horzLine:{color:'rgba(32,230,207,.5)',width:1,style:2}},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{axisPressedMouseMove:{time:true,price:true},mouseWheel:true,pinch:true}});
   analysisRsiSeries=analysisRsiChart.addSeries(L.LineSeries,{color:'#20e6cf',lineWidth:2,priceLineVisible:false,lastValueVisible:true,crosshairMarkerVisible:false,priceFormat:{type:'price',precision:1,minMove:.1}});
   analysisSmaSeries=analysisRsiChart.addSeries(L.LineSeries,{color:'#e5b85c',lineWidth:2,priceLineVisible:false,lastValueVisible:true,crosshairMarkerVisible:false,priceFormat:{type:'price',precision:1,minMove:.1}});
   [30,70].forEach(level=>{const line=analysisRsiChart.addSeries(L.LineSeries,{color:'rgba(145,170,181,.5)',lineWidth:1,lineStyle:L.LineStyle.Dashed,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});analysisRsiGuides.push(line)});
-  analysisRsiChart.priceScale('right').setAutoScale(false);analysisRsiChart.priceScale('right').setVisibleRange({from:0,to:100});
-  if(typeof ResizeObserver!=='undefined'){analysisRsiResizeObserver=new ResizeObserver(()=>{if(analysisRsiChart&&host.clientWidth&&host.clientHeight)analysisRsiChart.resize(host.clientWidth,host.clientHeight)});analysisRsiResizeObserver.observe(host)}
  }
  const rsiData=[],smaData=[];
  calc.values.forEach((v,i)=>{const time=Math.floor(cs[i].t/1000);if(v!==null)rsiData.push({time,value:v});if(calc.smoothed[i]!==null)smaData.push({time,value:calc.smoothed[i]})});
+ if(!rsiData.length||!smaData.length){console.warn('Analyse-RSI: keine ausreichenden RSI/SMA-Werte',cs.length);return;}
  analysisRsiSeries.setData(rsiData);analysisSmaSeries.setData(smaData);
  analysisRsiGuides.forEach((line,i)=>line.setData(cs.map(c=>({time:Math.floor(c.t/1000),value:i===0?30:70}))));
  analysisRsiChart.timeScale().fitContent();
@@ -328,7 +327,7 @@ document.querySelectorAll('[data-rsi-interval]').forEach(b=>b.addEventListener('
  document.querySelectorAll('[data-rsi-interval]').forEach(x=>{const active=x===b;x.classList.toggle('active',active);x.setAttribute('aria-pressed',String(active))});
  refresh();
 }));
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelector('.v50').classList.toggle('overview-active',b.dataset.tab==='Übersicht');document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('[data-view]').forEach(v=>{let show=v.dataset.view===b.dataset.tab;v.hidden=!show;v.classList.toggle('active',show)});window.scrollTo({top:0,behavior:'instant'});if(b.dataset.tab==='Analyse'){requestAnimationFrame(()=>{const host=$('analysis-rsi-chart');if(host&&host.clientWidth&&host.clientHeight&&analysisRsiCandles.length){if(!analysisRsiChart)drawAnalysisRsi(analysisRsiCandles);if(analysisRsiChart){analysisRsiChart.resize(host.clientWidth,host.clientHeight);drawAnalysisRsi(analysisRsiCandles)}}})}if(b.dataset.tab==='Backtest'&&!window.btRun)$('bt-status').textContent='Bereit. Starte den historischen SOL-Test.'}));
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelector('.v50').classList.toggle('overview-active',b.dataset.tab==='Übersicht');document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('[data-view]').forEach(v=>{let show=v.dataset.view===b.dataset.tab;v.hidden=!show;v.classList.toggle('active',show)});window.scrollTo({top:0,behavior:'instant'});if(b.dataset.tab==='Analyse'){requestAnimationFrame(()=>requestAnimationFrame(()=>{if(analysisRsiCandles.length)drawAnalysisRsi(analysisRsiCandles)}))}if(b.dataset.tab==='Backtest'&&!window.btRun)$('bt-status').textContent='Bereit. Starte den historischen SOL-Test.'}));
 
 function closeCoinMenu(){const m=$('coin-menu'),b=$('coin-select');m.hidden=true;b.setAttribute('aria-expanded','false')}
 $('coin-select').addEventListener('click',()=>{const m=$('coin-menu'),open=m.hidden;m.hidden=!open;$('coin-select').setAttribute('aria-expanded',String(open))});
