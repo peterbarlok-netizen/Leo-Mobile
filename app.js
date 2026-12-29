@@ -162,6 +162,14 @@ function renderBuyGauge(hourCandles,quarterCandles){
   angle=p0.a+(p1.a-p0.a)*t;
   phase=useQuarter?'RSI 1H > 70 · ZEIGER FOLGT 15M':'RSI 1H ÜBER SMA · VERKAUFSSEITE';
  }
+ const sellUsesQuarter=h.rsi>h.sma&&h.rsi>70;
+ const sell1h=$('sell-source-1h'),sell15m=$('sell-source-15m');
+ if(sell1h&&sell15m){
+  sell1h.classList.toggle('active',!sellUsesQuarter);
+  sell15m.classList.toggle('active',sellUsesQuarter);
+  sell1h.setAttribute('aria-label',sellUsesQuarter?'1H inaktiv':'1H aktiv');
+  sell15m.setAttribute('aria-label',sellUsesQuarter?'15 Minuten aktiv':'15 Minuten inaktiv');
+ }
  needle.style.transform='translate(-50%,-50%) rotate('+angle.toFixed(1)+'deg)';
  needle.dataset.phase=phase;
 }
