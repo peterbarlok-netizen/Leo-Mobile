@@ -1843,3 +1843,7 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
 
 /* v1.25 – needle pivot alignment */
 .buy-timing-panel-premium .leo-dial-needle{top:47%}
+
+
+/* v1.28 – larger updated timing dial */
+.buy-timing-panel-premium .leo-dial-stage{max-width:640px;margin-top:8px;margin-bottom:8px}
