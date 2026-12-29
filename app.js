@@ -1,4 +1,4 @@
-const API='https://data-api.binance.vision/api/v3';const $=id=>document.getElementById(id);const fmt=n=>Number(n).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});const pct=n=>(n>=0?'+':'')+n.toFixed(2).replace('.',',')+' %';let interval='4h',daily=[],selected='defensiv',lastAnalysis=null,activeCoin='SOL',chartType='line',chartData=[],tvChart=null,tvSeries=null,emaSeries={},volumeSeries=null,rsiChart=null,rsiSeries=null,rsiSmaSeries=null,rsiGuideSeries=[],rsiResizeObserver=null,rsiScaleInitialized=false,analysisRsiChart=null,analysisRsiResizeObserver=null,analysisRsiSeries=null,analysisSmaSeries=null,analysisRsiGuides=[],analysisRsiInterval='1h',analysisRsiCandles=[],chartSyncing=false,indicatorState={ema20:true,ema50:true,ema200:true,volume:true},chartNeedsFit=true,tvResizeObserver=null;
+const API='https://data-api.binance.vision/api/v3';const $=id=>document.getElementById(id);const fmt=n=>Number(n).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});const pct=n=>(n>=0?'+':'')+n.toFixed(2).replace('.',',')+' %';let interval='4h',daily=[],selected='defensiv',lastAnalysis=null,activeCoin='SOL',chartType='line',chartData=[],tvChart=null,tvSeries=null,emaSeries={},volumeSeries=null,rsiChart=null,rsiSeries=null,rsiSmaSeries=null,rsiGuideSeries=[],rsiResizeObserver=null,rsiScaleInitialized=false,analysisRsiChart=null,analysisRsiResizeObserver=null,analysisRsiSeries=null,analysisSmaSeries=null,analysisRsiGuides=[],analysisRsiInterval='1h',overviewRsiInterval='1h',chartSyncing=false,indicatorState={ema20:true,ema50:true,ema200:true,volume:true},chartNeedsFit=true,tvResizeObserver=null;
 async function api(path){let r=await fetch(API+path,{cache:'no-store'});if(!r.ok)throw Error('Binance HTTP '+r.status);return r.json()}
 function ema(a,p){if(a.length<p)return null;let v=a.slice(0,p).reduce((x,y)=>x+y,0)/p,k=2/(p+1);for(let i=p;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
 function atr(c,p=14){if(c.length<p+1)return null;let tr=[];for(let i=1;i<c.length;i++)tr.push(Math.max(c[i].h-c[i].l,Math.abs(c[i].h-c[i-1].c),Math.abs(c[i].l-c[i-1].c)));return tr.slice(-p).reduce((a,b)=>a+b,0)/p}
@@ -131,15 +131,52 @@ function renderBuyGauge(hourCandles,quarterCandles){
  const label=$('buy-gauge-signal-word'),reason=$('buy-gauge-signal-reason'),meter=$('buy-gauge-signal-meter'),needle=$('buy-gauge-needle');
  if(!h||!m||h.rsi==null||h.sma==null||m.rsi==null||m.sma==null){label.textContent='ABWARTEN';reason.textContent='Nicht genügend abgeschlossene RSI-Daten für eine Signalbestätigung.';meter.dataset.state='waiting';return;}
  const hourDistance=Math.abs(h.rsi-h.sma);
- // Die Skala folgt direkt dem Abstand des 1H-RSI zur SMA14.
- // Bei 2,5 Punkten beginnt der grüne Bereich; bei 0 liegt die Nadel mittig darin.
+ // Signale gelten ausschließlich auf der letzten abgeschlossenen Kerze.
+ const hi=h.values.length-1,mi=m.values.length-1;
+ const hourCrossDown=hi>0&&h.values[hi-1]!=null&&h.smoothed[hi-1]!=null&&h.values[hi-1]>=h.smoothed[hi-1]&&h.values[hi]<h.smoothed[hi];
+ const quarterCrossDown=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]>=m.smoothed[mi-1]&&m.values[mi]<m.smoothed[mi];
+ const quarterCrossUp=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]<=m.smoothed[mi-1]&&m.values[mi]>m.smoothed[mi];
+ const sellByHour=hourCrossDown;
+ const sellByOverbought=h.rsi>75&&quarterCrossDown;
+ const sellReady=sellByHour||sellByOverbought;
+ const buyReady=hourDistance<=2.5&&quarterCrossUp;
+ const values=h.values,smoothed=h.smoothed,last=values.length-1;
+ const lastUp=h.crossUpIndex,lastDown=h.crossDownIndex;
+ const afterSell=lastDown>=0&&lastDown>lastUp;
+ const afterBuy=lastUp>=0&&lastUp>lastDown;
+ const crossIndex=afterSell?lastDown:afterBuy?lastUp:Math.max(0,last-12);
+ const anchor=values[crossIndex]??h.rsi;
+ const recent=values.slice(Math.max(crossIndex,last-3),last+1).filter(v=>v!=null);
+ const slope=recent.length>1?recent[recent.length-1]-recent[0]:0;
+ const since=values.slice(crossIndex,last+1).filter(v=>v!=null);
+ const low=since.length?Math.min(...since):h.rsi;
+ const high=since.length?Math.max(...since):h.rsi;
  const clamp=v=>Math.max(0,Math.min(1,v));
- let angle;
- if(h.rsi<=h.sma){
-  angle=hourDistance<=2.5?90+45*(hourDistance/2.5):135+45*clamp((hourDistance-2.5)/7.5); // 2,5 Punkte = 135° (Beginn Grün), SMA-Kontakt = 90°.
+ let angle=0,phase='ABWARTEN';
+ if(afterSell&&h.rsi<=h.sma){
+  if(slope<-.05){
+   const progress=clamp((anchor-h.rsi)/Math.max(8,anchor-low));
+   angle=270-90*progress;phase='RSI FÄLLT · NACH VERKAUF';
+  }else{
+   const progress=clamp((h.rsi-low)/Math.max(2,h.sma-low));
+   angle=180-90*progress;phase='RSI ERHOLT SICH · RICHTUNG KAUF';
+  }
+ }else if(afterBuy&&h.rsi>=h.sma){
+  if(slope>.05){
+   const progress=clamp((h.rsi-anchor)/Math.max(8,high-anchor));
+   angle=90-90*progress;phase='RSI STEIGT · ÜBER KAUFSIGNAL';
+  }else{
+   const progress=clamp((high-h.rsi)/Math.max(2,high-h.sma));
+   angle=0-90*progress;phase='RSI DREHT · RICHTUNG VERKAUF';
+  }
+ }else if(h.rsi<h.sma){
+  const progress=clamp((h.rsi-low)/Math.max(2,h.sma-low));
+  angle=slope>=0?180-90*progress:270-90*clamp((anchor-h.rsi)/Math.max(8,anchor-low));
+  phase=slope>=0?'RSI ERHOLT SICH':'RSI FÄLLT';
  }else{
-  const progress=clamp(hourDistance/10);
-  angle=90-90*progress; // Oberhalb der SMA wandert die Nadel aus Grün nach oben.
+  const progress=clamp((h.rsi-h.sma)/Math.max(2,high-h.sma));
+  angle=slope>=0?90-90*progress:-90*progress;
+  phase=slope>=0?'RSI STEIGT':'RSI DREHT NACH UNTEN';
  }
  // Tatsächliche Signale bleiben Ereignisse; der Zeiger zeigt kontinuierlich den 1H-Zyklus.
  needle.style.transform='translate(-50%,-50%) rotate('+angle.toFixed(1)+'deg)';
@@ -225,89 +262,33 @@ function drawRsi(candles){
  rsiChart.timeScale().fitContent();
 }
 function drawAnalysisRsi(cs){
- const host=$('analysis-rsi-chart');if(!host||!window.LightweightCharts||!Array.isArray(cs)||cs.length<25)return;
+ const host=$('analysis-rsi-chart');if(!host||!window.LightweightCharts)return;
  const calc=calculateCustomRsiSma(cs,10,14);if(!calc)return;
  const L=window.LightweightCharts;
  if(!analysisRsiChart){
-  analysisRsiChart=L.createChart(host,{autoSize:true,layout:{background:{type:'solid',color:'#06151d'},textColor:'#91aab5',fontFamily:'DM Sans, sans-serif',fontSize:9,attributionLogo:false},grid:{vertLines:{color:'rgba(18,57,67,.35)',style:2},horzLines:{color:'rgba(23,67,76,.5)',style:2}},rightPriceScale:{visible:true,borderColor:'#24515a',minimumWidth:38,autoScale:true,scaleMargins:{top:.08,bottom:.08}},timeScale:{visible:true,borderColor:'#24515a',timeVisible:false,secondsVisible:false,rightOffset:2,barSpacing:7,minBarSpacing:2},crosshair:{mode:L.CrosshairMode.Normal,vertLine:{color:'rgba(32,230,207,.5)',width:1,style:2},horzLine:{color:'rgba(32,230,207,.5)',width:1,style:2}},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{axisPressedMouseMove:{time:true,price:true},mouseWheel:true,pinch:true}});
+  analysisRsiChart=L.createChart(host,{width:Math.max(1,host.clientWidth),height:Math.max(1,host.clientHeight),autoSize:false,layout:{background:{type:'solid',color:'#06151d'},textColor:'#91aab5',fontFamily:'DM Sans, sans-serif',fontSize:9,attributionLogo:false},grid:{vertLines:{color:'rgba(18,57,67,.35)',style:2},horzLines:{color:'rgba(23,67,76,.5)',style:2}},rightPriceScale:{visible:true,borderColor:'#24515a',minimumWidth:38,autoScale:false,scaleMargins:{top:.08,bottom:.08}},timeScale:{visible:true,borderColor:'#24515a',timeVisible:false,secondsVisible:false,rightOffset:2,barSpacing:7,minBarSpacing:2},crosshair:{mode:L.CrosshairMode.Normal,vertLine:{color:'rgba(32,230,207,.5)',width:1,style:2},horzLine:{color:'rgba(32,230,207,.5)',width:1,style:2}},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{axisPressedMouseMove:{time:true,price:true},mouseWheel:true,pinch:true}});
   analysisRsiSeries=analysisRsiChart.addSeries(L.LineSeries,{color:'#20e6cf',lineWidth:2,priceLineVisible:false,lastValueVisible:true,crosshairMarkerVisible:false,priceFormat:{type:'price',precision:1,minMove:.1}});
   analysisSmaSeries=analysisRsiChart.addSeries(L.LineSeries,{color:'#e5b85c',lineWidth:2,priceLineVisible:false,lastValueVisible:true,crosshairMarkerVisible:false,priceFormat:{type:'price',precision:1,minMove:.1}});
   [30,70].forEach(level=>{const line=analysisRsiChart.addSeries(L.LineSeries,{color:'rgba(145,170,181,.5)',lineWidth:1,lineStyle:L.LineStyle.Dashed,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});analysisRsiGuides.push(line)});
+  analysisRsiChart.priceScale('right').setAutoScale(false);analysisRsiChart.priceScale('right').setVisibleRange({from:0,to:100});
+  if(typeof ResizeObserver!=='undefined'){analysisRsiResizeObserver=new ResizeObserver(()=>{if(analysisRsiChart&&host.clientWidth&&host.clientHeight)analysisRsiChart.resize(host.clientWidth,host.clientHeight)});analysisRsiResizeObserver.observe(host)}
  }
  const rsiData=[],smaData=[];
  calc.values.forEach((v,i)=>{const time=Math.floor(cs[i].t/1000);if(v!==null)rsiData.push({time,value:v});if(calc.smoothed[i]!==null)smaData.push({time,value:calc.smoothed[i]})});
- if(!rsiData.length||!smaData.length){console.warn('Analyse-RSI: keine ausreichenden RSI/SMA-Werte',cs.length);return;}
  analysisRsiSeries.setData(rsiData);analysisSmaSeries.setData(smaData);
  analysisRsiGuides.forEach((line,i)=>line.setData(cs.map(c=>({time:Math.floor(c.t/1000),value:i===0?30:70}))));
  analysisRsiChart.timeScale().fitContent();
  const label=document.querySelector('.analysis-rsi-timeframe');if(label)label.textContent=analysisRsiInterval==='1h'?'1H · Stundenbasis':'15 MIN · Viertelstundenbasis';
 }
-function renderAnalysis(rsiCandles){let c=daily.slice(0,-1);analysisRsiCandles=rsiCandles||c;const view=document.querySelector('[data-view="Analyse"]');if(view&&!view.hidden)drawAnalysisRsi(analysisRsiCandles)}
+function renderAnalysis(rsiCandles){let c=daily.slice(0,-1);drawAnalysisRsi(rsiCandles||c)}
 
 const coins={SOL:{name:'Solana',symbol:'SOLUSDT',logo:'./assets/LEO_SOL_Solana.png'},BTC:{name:'Bitcoin',symbol:'BTCUSDT',logo:'./assets/LEO_BTC_Bitcoin.png'},LINK:{name:'Chainlink',symbol:'LINKUSDT',logo:'./assets/LEO_LINK_Chainlink.png'},SUI:{name:'Sui',symbol:'SUIUSDT',logo:'./assets/LEO_SUI_Sui.png'}};
 function updateGreeting(){const now=new Date();const days=['SONNTAG','MONTAG','DIENSTAG','MITTWOCH','DONNERSTAG','FREITAG','SAMSTAG'];const hour=now.getHours();const greeting=hour<11?'Guten Morgen':hour<18?'Guten Tag':'Guten Abend';const clock=now.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});const day=$('market-date-label');const title=$('greeting-title');if(day)day.textContent=days[now.getDay()]+' · '+clock;if(title)title.innerHTML=greeting+'<span>.</span>'}
 updateGreeting();setInterval(updateGreeting,10000);
-
-/* LEO Paper Trading – All-in SOL, RSI 10 / SMA 14, abgeschlossene Kerzen */
-const PAPER_KEY='leo-paper-portfolio-v123',PAPER_START=2000,PAPER_FEE=.001,PAPER_SLIPPAGE=.0005;
-function emptyPaper(){return {version:1,initial:PAPER_START,cash:PAPER_START,position:null,trades:[],realized:0,lastSignalKey:null,startedAt:Date.now()}}
-function loadPaper(){try{const saved=JSON.parse(localStorage.getItem(PAPER_KEY));const valid=saved&&saved.version===1&&Number.isFinite(saved.initial)&&saved.initial>0&&Number.isFinite(saved.cash)&&saved.cash>=0&&(saved.position===null||(saved.position&&Number.isFinite(saved.position.quantity)&&saved.position.quantity>0&&Number.isFinite(saved.position.entryPrice)&&Number.isFinite(saved.position.costBasis)))&&Array.isArray(saved.trades)&&saved.trades.every(t=>t&&['BUY','SELL'].includes(t.side)&&Number.isFinite(t.time)&&Number.isFinite(t.price)&&Number.isFinite(t.quantity)&&Number.isFinite(t.fee))&&Number.isFinite(saved.realized)&&Number.isFinite(saved.startedAt);if(valid)return saved;if(saved!==null)console.warn('Ungültiger Depot-Speicher erkannt – sichere Neuinitialisierung.')}catch(e){console.warn('Paper-Depot konnte nicht geladen werden',e)}return emptyPaper()}
-let paper=loadPaper(),paperLastPrice=0;
-function savePaper(){try{localStorage.setItem(PAPER_KEY,JSON.stringify(paper))}catch(e){console.error('Paper-Depot konnte nicht gespeichert werden',e);$('paper-status').textContent='Speicherfehler – Browser-Speicher prüfen.'}}
-function euro(n){return Number(n||0).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
-function paperSignal(hourCandles,quarterCandles){
- const h=calculateCustomRsiSma(hourCandles.slice(0,-1),10,14),m=calculateCustomRsiSma(quarterCandles.slice(0,-1),10,14);
- if(!h||!m)return null;
- const hi=h.values.length-1,mi=m.values.length-1;
- const hourDown=hi>0&&h.values[hi-1]!=null&&h.smoothed[hi-1]!=null&&h.values[hi-1]>=h.smoothed[hi-1]&&h.values[hi]<h.smoothed[hi];
- const quarterDown=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]>=m.smoothed[mi-1]&&m.values[mi]<m.smoothed[mi];
- const quarterUp=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]<=m.smoothed[mi-1]&&m.values[mi]>m.smoothed[mi];
- const sellHour=hourDown,sellOverbought=h.rsi>75&&quarterDown,buy=Math.abs(h.rsi-h.sma)<=2.5&&quarterUp;
- return {side:sellHour||sellOverbought?'SELL':buy?'BUY':null,reason:sellHour?'1H-RSI kreuzt SMA 14 abwärts':sellOverbought?'1H-RSI über 75 und 15M-Abwärtskreuz':'1H-RSI nahe SMA 14 und 15M-Aufwärtskreuz',hourTime:hourCandles.at(-2).t,quarterTime:quarterCandles.at(-2).t};
-}
-function executePaperSignal(signal,price){
- if(!signal||!signal.side||!Number.isFinite(price)||price<=0)return;
- if(signal.side==='BUY'&&!paper.position&&paper.cash>0){
-  const cashSpent=paper.cash,fee=cashSpent*PAPER_FEE,execution=price*(1+PAPER_SLIPPAGE),quantity=(cashSpent-fee)/execution;
-  paper.position={quantity,entryPrice:execution,costBasis:cashSpent,entryTime:Date.now()};
-  paper.cash=0;
-  paper.trades.unshift({side:'BUY',time:Date.now(),price:execution,quantity,fee,reason:signal.reason,pnl:null});
-  $('paper-status').textContent='SOL gekauft · gesamtes Guthaben investiert';
- }else if(signal.side==='SELL'&&paper.position){
-  const pos=paper.position,execution=price*(1-PAPER_SLIPPAGE),gross=pos.quantity*execution,fee=gross*PAPER_FEE,net=gross-fee,pnl=net-pos.costBasis;
-  paper.cash=net;paper.realized+=pnl;paper.position=null;
-  paper.trades.unshift({side:'SELL',time:Date.now(),price:execution,quantity:pos.quantity,fee,reason:signal.reason,pnl});
-  $('paper-status').textContent='SOL vollständig verkauft · '+(pnl>=0?'Gewinn ':'Verlust ')+euro(pnl);
- }else $('paper-status').textContent=paper.position?'Position halten · kein Verkaufssignal':'Keine Position · warte auf Kaufsignal';
- savePaper();renderPaper(price);
-}
-function processPaperSignal(hourCandles,quarterCandles,price){
- if(activeCoin!=='SOL')return;
- const signal=paperSignal(hourCandles,quarterCandles);if(!signal)return;
- const key=signal.hourTime+'-'+signal.quarterTime;
- if(paper.lastSignalKey===null){paper.lastSignalKey=key;savePaper();$('paper-status').textContent='Aktiv · warte auf das nächste neue Signal';renderPaper(price);return}
- if(key===paper.lastSignalKey)return;
- paper.lastSignalKey=key;
- if(signal.side&&((signal.side==='BUY'&&!paper.position)||(signal.side==='SELL'&&paper.position)))executePaperSignal(signal,price);
- else{savePaper();renderPaper(price)}
-}
-function renderPaper(price=paperLastPrice){
- if(Number.isFinite(price)&&price>0)paperLastPrice=price;
- const p=paper.position,positionValue=p? p.quantity*paperLastPrice:0,equity=paper.cash+positionValue,pnl=equity-paper.initial,percent=paper.initial?pnl/paper.initial*100:0;
- if(!$('paper-equity'))return;
- $('paper-equity').textContent=euro(equity);$('paper-total-pnl').textContent=(pnl>=0?'+':'')+euro(pnl)+' · '+(percent>=0?'+':'')+percent.toFixed(2).replace('.',',')+' %';
- $('paper-total-pnl').className='portfolio-pnl '+(pnl>=0?'positive':'negative');
- $('paper-cash').textContent=euro(paper.cash);$('paper-position').textContent=p?p.quantity.toFixed(6).replace('.',',')+' SOL':'0,000000 SOL';$('paper-position-value').textContent=euro(positionValue);$('paper-realized').textContent=(paper.realized>=0?'+':'')+euro(paper.realized);
- $('paper-position-detail').innerHTML=p?'<span>OFFENE POSITION · EINSTIEG '+euro(p.entryPrice)+'</span><b>'+p.quantity.toFixed(6).replace('.',',')+' SOL · Einsatz '+euro(p.costBasis)+'</b>':'<span>AKTUELLE POSITION</span><b>Keine offene Position</b>';
- $('paper-trades').innerHTML=paper.trades.length?paper.trades.slice(0,40).map(t=>'<div class="paper-trade"><div><b class="'+(t.side==='BUY'?'positive':'negative')+'">'+(t.side==='BUY'?'KAUF':'VERKAUF')+' · '+t.quantity.toFixed(6).replace('.',',')+' SOL</b><small>'+new Date(t.time).toLocaleString('de-DE')+' · '+t.reason+'</small></div><div><b>'+euro(t.price)+'</b><small>Gebühr '+euro(t.fee)+(t.pnl===null?'':' · P/L '+(t.pnl>=0?'+':'')+euro(t.pnl))+'</small></div></div>').join(''):'<p class="bt-status">Noch keine Trades. LEO wartet auf ein neues bestätigtes Signal.</p>';
-}
-$('paper-reset').addEventListener('click',()=>{if(!confirm('Virtuelles Depot wirklich auf 2.000 € zurücksetzen und die Trade-Historie löschen?'))return;paper={version:1,initial:PAPER_START,cash:PAPER_START,position:null,trades:[],realized:0,lastSignalKey:null,startedAt:Date.now()};savePaper();$('paper-status').textContent='Depot zurückgesetzt · wartet auf neues Signal';renderPaper(paperLastPrice)});
-renderPaper();
-
 async function refresh(){
  const meta=coins[activeCoin];
  try{
-  let [ticker,raw,hourRaw,quarterRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300')]);
+  let [ticker,raw,hourRaw,quarterRaw,overviewRsiRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300'),api('/klines?symbol='+meta.symbol+'&interval='+overviewRsiInterval+'&limit=300')]);
   $('sol-price').textContent=fmt(+ticker.lastPrice);
   const dailyChange=+ticker.priceChangePercent;
   $('sol-change').textContent=pct(dailyChange);
@@ -316,18 +297,22 @@ async function refresh(){
   if($('connection-status'))$('connection-status').textContent='LIVE';
   $('market-status').textContent='LIVE-DATEN';
   draw(raw);
-  if($('rsi-stage'))drawRsi(candles(raw));
+  if($('rsi-stage'))drawRsi(candles(overviewRsiRaw));
    renderBuyGauge(candles(hourRaw),candles(quarterRaw));
-  try{const paperTickerRaw=await api('/ticker/price?symbol=SOLUSDT');paperLastPrice=+paperTickerRaw.price;if(activeCoin==='SOL')processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);else{try{const [paperHourRaw,paperQuarterRaw]=await Promise.all([api('/klines?symbol=SOLUSDT&interval=1h&limit=300'),api('/klines?symbol=SOLUSDT&interval=15m&limit=300')]);processPaperSignal(candles(paperHourRaw),candles(paperQuarterRaw),paperLastPrice)}catch(paperError){console.warn('SOL-Paper-Daten derzeit nicht verfügbar',paperError)}}renderPaper(paperLastPrice)}catch(paperPriceError){console.warn('SOL-Paper-Kurs derzeit nicht verfügbar',paperPriceError);renderPaper()}
   if(activeCoin==='SOL'){let day=await api('/klines?symbol=SOLUSDT&interval=1d&limit=260');daily=candles(day);renderAnalysis(candles(analysisRsiInterval==='1h'?hourRaw:quarterRaw))}
  }catch(e){if($('connection-status'))$('connection-status').textContent='OFFLINE';$('market-status').textContent='DATEN NICHT VERFÜGBAR';console.error(e)}
 }
+document.querySelectorAll('[data-overview-rsi-interval]').forEach(b=>b.addEventListener('click',()=>{
+ overviewRsiInterval=b.dataset.overviewRsiInterval;
+ document.querySelectorAll('[data-overview-rsi-interval]').forEach(x=>{const active=x===b;x.classList.toggle('active',active);x.setAttribute('aria-pressed',String(active))});
+ refresh();
+}));
 document.querySelectorAll('[data-rsi-interval]').forEach(b=>b.addEventListener('click',()=>{
  analysisRsiInterval=b.dataset.rsiInterval;
  document.querySelectorAll('[data-rsi-interval]').forEach(x=>{const active=x===b;x.classList.toggle('active',active);x.setAttribute('aria-pressed',String(active))});
  refresh();
 }));
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelector('.v50').classList.toggle('overview-active',b.dataset.tab==='Übersicht');document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('[data-view]').forEach(v=>{let show=v.dataset.view===b.dataset.tab;v.hidden=!show;v.classList.toggle('active',show)});window.scrollTo({top:0,behavior:'instant'});if(b.dataset.tab==='Analyse'){requestAnimationFrame(()=>requestAnimationFrame(()=>{if(analysisRsiCandles.length)drawAnalysisRsi(analysisRsiCandles)}))}if(b.dataset.tab==='Backtest'&&!window.btRun)$('bt-status').textContent='Bereit. Starte den historischen SOL-Test.'}));
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelector('.v50').classList.toggle('overview-active',b.dataset.tab==='Übersicht');document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('[data-view]').forEach(v=>{let show=v.dataset.view===b.dataset.tab;v.hidden=!show;v.classList.toggle('active',show)});window.scrollTo({top:0,behavior:'instant'});if(b.dataset.tab==='Backtest'&&!window.btRun)$('bt-status').textContent='Bereit. Starte den historischen SOL-Test.'}));
 
 function closeCoinMenu(){const m=$('coin-menu'),b=$('coin-select');m.hidden=true;b.setAttribute('aria-expanded','false')}
 $('coin-select').addEventListener('click',()=>{const m=$('coin-menu'),open=m.hidden;m.hidden=!open;$('coin-select').setAttribute('aria-expanded',String(open))});
