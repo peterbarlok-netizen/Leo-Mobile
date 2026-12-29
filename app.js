@@ -329,7 +329,8 @@ renderPaper();
  const signalId='manual-buy-sol-2026-12-29-2200';
  const signalTime=new Date('2026-12-29T22:00:00+01:00').getTime();
  let trade=paper.trades.find(t=>t.signalId===signalId);
- if(!trade)trade=paper.trades.find(t=>t.side==='BUY'&&Math.abs(t.time-signalTime)<60*60*1000);
+ if(!trade)trade=paper.trades.find(t=>t.side==='BUY'&&Math.abs(t.time-signalTime)<3*60*60*1000);
+ if(!trade)trade=paper.trades.find(t=>t.side==='BUY'&&new Date(t.time).toDateString()===new Date(signalTime).toDateString());
  if(trade){
   // Korrigierter historischer Kauf: 59,16 USDT ist der vereinbarte Ausführungskurs.
   // Menge wird aus dem ursprünglichen Einsatz abzüglich der 0,10-%-Kaufgebühr neu berechnet.
