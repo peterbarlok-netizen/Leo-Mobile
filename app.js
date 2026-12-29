@@ -136,8 +136,7 @@ function renderBuyGauge(hourCandles,quarterCandles){
  const clamp=v=>Math.max(0,Math.min(1,v));
  let angle;
  if(h.rsi<=h.sma){
-  const progress=clamp((2.5-hourDistance)/2.5);
-  angle=180-45*progress; // 2,5 Punkte = 135° (Beginn Grün), SMA-Kontakt = 90°.
+  angle=hourDistance<=2.5?90+45*(hourDistance/2.5):135+45*clamp((hourDistance-2.5)/7.5); // 2,5 Punkte = 135° (Beginn Grün), SMA-Kontakt = 90°.
  }else{
   const progress=clamp(hourDistance/10);
   angle=90-90*progress; // Oberhalb der SMA wandert die Nadel aus Grün nach oben.
