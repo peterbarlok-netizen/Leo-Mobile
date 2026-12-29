@@ -244,6 +244,16 @@ function drawRsi(candles){
   line.setData(data.map(point=>({time:point.time,value:level})));rsiGuideSeries.push(line);
  });
  rsiChart.timeScale().fitContent();
+ if(tvChart&&tvChart.timeScale){
+  try{rsiChart.timeScale().setVisibleLogicalRange(tvChart.timeScale().getVisibleLogicalRange())}catch(e){}
+  if(!window.leoHorizontalSyncBound){
+   const syncFromMain=range=>{if(range&&rsiChart)rsiChart.timeScale().setVisibleLogicalRange(range)};
+   const syncFromRsi=range=>{if(range&&tvChart)tvChart.timeScale().setVisibleLogicalRange(range)};
+   tvChart.timeScale().subscribeVisibleLogicalRangeChange(syncFromMain);
+   rsiChart.timeScale().subscribeVisibleLogicalRangeChange(syncFromRsi);
+   window.leoHorizontalSyncBound=true;
+  }
+ }
 }
 function drawAnalysisRsi(cs){
  const host=$('analysis-rsi-chart');if(!host||!window.LightweightCharts)return;
