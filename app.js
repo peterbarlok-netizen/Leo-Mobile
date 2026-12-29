@@ -328,7 +328,23 @@ function renderPaper(price=paperLastPrice){
 }
 $('paper-reset').addEventListener('click',()=>{if(!confirm('Virtuelles Depot wirklich auf 2.000 € zurücksetzen und die Trade-Historie löschen?'))return;paper={version:1,initial:PAPER_START,cash:PAPER_START,position:null,trades:[],realized:0,lastSignalKey:null,startedAt:Date.now()};savePaper();$('paper-status').textContent='Depot zurückgesetzt · wartet auf neues Signal';renderPaper(paperLastPrice)});
 renderPaper();
-
+// Einmaliger, ausdrücklich freigegebener Nachtrag des historischen Kaufs vom 29.12.2026.
+// Der angenommene Marktpreis beträgt 59,19 USDT; bestehende Depotverläufe werden nicht überschrieben.
+(function restoreHistoricalBuy(){
+ const signalId='manual-buy-sol-2026-12-29-2200';
+ if(paper.trades.some(t=>t.signalId===signalId))return;
+ if(paper.position||paper.trades.length||Math.abs(paper.cash-paper.initial)>0.000001)return;
+ const signalTime=new Date('2026-12-29T22:00:00+01:00').getTime();
+ const marketPrice=59.19,cashSpent=paper.cash,fee=cashSpent*PAPER_FEE;
+ const executionPrice=marketPrice*(1+PAPER_SLIPPAGE),quantity=(cashSpent-fee)/executionPrice;
+ paper.position={quantity,entryPrice:executionPrice,costBasis:cashSpent,entryTime:signalTime};
+ paper.cash=0;
+ paper.trades.unshift({side:'BUY',time:signalTime,price:executionPrice,marketPrice,quantity,fee,reason:'Manueller Nachtrag · 1H-RSI kreuzt SMA 14 aufwärts · angenommener Kurs 59,19 USDT',pnl:null,signalId});
+ paper.lastSignalKey='historical-buy-2026-12-29-2200';
+ savePaper();renderPaper(paperLastPrice);
+ $('paper-status').textContent='Historischer Kauf nachgetragen · 29.12.2026 um 22:00 Uhr';
+})();
+ 
 async function refresh(){
  const meta=coins[activeCoin];
  try{
