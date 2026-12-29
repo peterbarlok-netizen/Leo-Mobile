@@ -1839,3 +1839,7 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
 .overview-rsi-interval{border:0;border-radius:6px;padding:5px 8px;background:transparent;color:#91aab5;font:600 10px 'DM Sans',sans-serif;white-space:nowrap}
 .overview-rsi-interval.active{background:rgba(32,230,207,.15);color:#20e6cf;box-shadow:inset 0 0 0 1px rgba(32,230,207,.28)}
 @media(max-width:520px){.rsi-heading{gap:7px}.overview-rsi-heading-right{align-items:flex-end;flex-direction:column;gap:5px}.overview-rsi-interval{padding:4px 7px}}
+
+
+/* v1.25 – needle pivot alignment */
+.buy-timing-panel-premium .leo-dial-needle{top:47%}
