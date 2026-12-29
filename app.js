@@ -270,7 +270,7 @@ const coins={SOL:{name:'Solana',symbol:'SOLUSDT',logo:'./assets/LEO_SOL_Solana.p
 function updateGreeting(){const now=new Date();const days=['SONNTAG','MONTAG','DIENSTAG','MITTWOCH','DONNERSTAG','FREITAG','SAMSTAG'];const hour=now.getHours();const greeting=hour<11?'Guten Morgen':hour<18?'Guten Tag':'Guten Abend';const clock=now.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});const day=$('market-date-label');const title=$('greeting-title');if(day)day.textContent=days[now.getDay()]+' · '+clock;if(title)title.innerHTML=greeting+'<span>.</span>'}
 updateGreeting();setInterval(updateGreeting,10000);
 /* LEO Paper Trading – All-in SOL, RSI 10 / SMA 14, abgeschlossene Kerzen */
-const PAPER_KEY='leo-paper-portfolio-v123',PAPER_START=2000,PAPER_FEE=.001,PAPER_SLIPPAGE=.0005;
+const PAPER_KEY='leo-paper-portfolio-v123',PAPER_START=2000,PAPER_FEE=.001;
 function loadPaper(){try{const saved=JSON.parse(localStorage.getItem(PAPER_KEY));if(saved&&saved.version===1)return saved}catch(e){console.warn('Paper-Depot konnte nicht geladen werden',e)}return {version:1,initial:PAPER_START,cash:PAPER_START,position:null,trades:[],realized:0,lastSignalKey:null,startedAt:Date.now()}}
 let paper=loadPaper(),paperLastPrice=0;
 function savePaper(){try{localStorage.setItem(PAPER_KEY,JSON.stringify(paper))}catch(e){console.error('Paper-Depot konnte nicht gespeichert werden',e);$('paper-status').textContent='Speicherfehler – Browser-Speicher prüfen.'}}
@@ -288,13 +288,13 @@ function paperSignal(hourCandles,quarterCandles){
 function executePaperSignal(signal,price){
  if(!signal||!signal.side||!Number.isFinite(price)||price<=0)return;
  if(signal.side==='BUY'&&!paper.position&&paper.cash>0){
-  const cashSpent=paper.cash,fee=cashSpent*PAPER_FEE,execution=price*(1+PAPER_SLIPPAGE),quantity=(cashSpent-fee)/execution;
+  const cashSpent=paper.cash,fee=cashSpent*PAPER_FEE,execution=price,quantity=(cashSpent-fee)/execution;
   paper.position={quantity,entryPrice:execution,costBasis:cashSpent,entryTime:Date.now()};
   paper.cash=0;
   paper.trades.unshift({side:'BUY',time:Date.now(),price:execution,quantity,fee,reason:signal.reason,pnl:null});
   $('paper-status').textContent='SOL gekauft · gesamtes Guthaben investiert';
  }else if(signal.side==='SELL'&&paper.position){
-  const pos=paper.position,execution=price*(1-PAPER_SLIPPAGE),gross=pos.quantity*execution,fee=gross*PAPER_FEE,net=gross-fee,pnl=net-pos.costBasis;
+  const pos=paper.position,execution=price,gross=pos.quantity*execution,fee=gross*PAPER_FEE,net=gross-fee,pnl=net-pos.costBasis;
   paper.cash=net;paper.realized+=pnl;paper.position=null;
   paper.trades.unshift({side:'SELL',time:Date.now(),price:execution,quantity:pos.quantity,fee,reason:signal.reason,pnl});
   $('paper-status').textContent='SOL vollständig verkauft · '+(pnl>=0?'Gewinn ':'Verlust ')+euro(pnl);
@@ -352,7 +352,7 @@ renderPaper();
  }
  if(paper.position||paper.trades.length||Math.abs(paper.cash-paper.initial)>0.000001)return;
  const cashSpent=paper.cash,fee=cashSpent*PAPER_FEE,marketPrice=59.16;
- const executionPrice=marketPrice*(1+PAPER_SLIPPAGE),quantity=(cashSpent-fee)/executionPrice;
+ const executionPrice=marketPrice,quantity=(cashSpent-fee)/executionPrice;
  paper.position={quantity,entryPrice:executionPrice,costBasis:cashSpent,entryTime:signalTime};
  paper.cash=0;
  paper.trades.unshift({side:'BUY',time:signalTime,price:executionPrice,marketPrice,quantity,fee,reason:'Manueller Kauf · 1H-RSI kreuzt SMA 14 aufwärts · vereinbarter Kurs 59,16 USDT',pnl:null,signalId});
