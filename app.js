@@ -245,13 +245,23 @@ function drawRsi(candles){
  });
  rsiChart.timeScale().fitContent();
  if(tvChart&&tvChart.timeScale){
-  try{rsiChart.timeScale().setVisibleLogicalRange(tvChart.timeScale().getVisibleLogicalRange())}catch(e){}
-  if(!window.leoHorizontalSyncBound){
-   const syncFromMain=range=>{if(range&&rsiChart)rsiChart.timeScale().setVisibleLogicalRange(range)};
-   const syncFromRsi=range=>{if(range&&tvChart)tvChart.timeScale().setVisibleLogicalRange(range)};
-   tvChart.timeScale().subscribeVisibleLogicalRangeChange(syncFromMain);
-   rsiChart.timeScale().subscribeVisibleLogicalRangeChange(syncFromRsi);
-   window.leoHorizontalSyncBound=true;
+  // Synchronize by actual timestamps, not logical bar indexes: RSI starts later
+  // because its first values require the lookback period. This removes the
+  // horizontal offset while leaving both vertical price scales independent.
+  const mainTimeScale=tvChart.timeScale(),rsiTimeScale=rsiChart.timeScale();
+  const mainVisibleTime=mainTimeScale.getVisibleRange();
+  if(mainVisibleTime)try{rsiTimeScale.setVisibleRange(mainVisibleTime)}catch(e){}
+  if(!window.leoTimeRangeSyncBound){
+   window.leoTimeRangeSyncing=false;
+   const syncTimeRange=(source,target)=>range=>{
+    if(!range||window.leoTimeRangeSyncing)return;
+    window.leoTimeRangeSyncing=true;
+    try{target.setVisibleRange(range)}catch(e){}
+    window.leoTimeRangeSyncing=false;
+   };
+   mainTimeScale.subscribeVisibleTimeRangeChange(syncTimeRange(mainTimeScale,rsiTimeScale));
+   rsiTimeScale.subscribeVisibleTimeRangeChange(syncTimeRange(rsiTimeScale,mainTimeScale));
+   window.leoTimeRangeSyncBound=true;
   }
  }
 }
