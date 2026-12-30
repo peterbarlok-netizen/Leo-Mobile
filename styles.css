@@ -1913,3 +1913,8 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
 .strategy-trigger-row{background:rgba(255,111,130,.055);border-top:1px solid rgba(255,113,133,.48);border-bottom:1px solid rgba(255,113,133,.28)}
 .strategy-trigger-row b{color:#ffd4d8;letter-spacing:.1px}
 .strategy-check-section .strategy-trigger-row:nth-of-type(3){margin-top:5px;border-top:2px solid rgba(255,113,133,.6)}
+
+/* v1.50 · Clearly grouped live RSI values, tolerances and SMA references */
+.strategy-trigger-label{padding:8px 10px;color:#bffbf5;background:rgba(32,218,204,.075);border-bottom:1px solid rgba(32,218,204,.28);font-size:10px;font-weight:800;letter-spacing:.55px}
+.strategy-trigger-label.second{margin-top:5px;border-top:2px solid rgba(255,113,133,.48);color:#ffd4d8;background:rgba(255,113,133,.055)}
+.strategy-check-row .strategy-check-result.informational{display:none}
