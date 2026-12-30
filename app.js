@@ -297,7 +297,7 @@ function renderAnalysis(hourCandles,quarterCandles){
  const row=(id,actual,condition,state)=>{const el=$(id);if(!el)return;el.querySelector('[data-value]').textContent=actual;el.querySelector('[data-condition]').textContent=condition;const s=el.querySelector('[data-result]');if(!s)return;if(state===null){s.textContent='';s.className='strategy-check-result informational';}else{s.textContent=state?'Erfüllt':'Nicht erfüllt';s.className='strategy-check-result '+(state?'fulfilled':'unfulfilled');}};
  row('check-buy-rsi',value(h.rsi),'Toleranz ±0,5',buyOk);row('check-buy-sma',value(h.sma),'Referenzwert',null);
  row('check-sell1-rsi',value(h.rsi),'Toleranz ±0,5',sellHourOk);row('check-sell1-sma',value(h.sma),'Referenzwert',null);
- row('check-sell2-rsi1h',value(h.rsi),'Trigger > 70',sellHourActive);row('check-sell2-rsi15',value(m.rsi),'Toleranz ±0,5',sellQuarterOk);row('check-sell2-sma15',value(m.sma),'Referenzwert',null);
+ row('check-sell2-rsi1h',value(h.rsi),'Trigger > 70',sellHourActive);row('check-sell2-rsi15',value(m.rsi),'Toleranz ±0,5',sellQuarterOk);row('check-sell2-sma15',value(m.sma),'Referenzwert',null);const stopActive=!!paper.position,stop=stopActive?paper.position.entryPrice*(1-PAPER_STOP_LOSS):null;row('check-sell3-stop',stopActive?value(stop):'—','2 % unter Einstieg',stopActive?true:null);
  const stamp=$('analysis-data-time');if(stamp)stamp.textContent='Letzte abgeschlossene Kerze · '+new Date(hourCandles.at(-2).t).toLocaleString('de-DE');
 }
 
@@ -305,7 +305,7 @@ const coins={SOL:{name:'Solana',symbol:'SOLUSDT',logo:'./assets/LEO_SOL_Solana.p
 function updateGreeting(){const now=new Date();const days=['SONNTAG','MONTAG','DIENSTAG','MITTWOCH','DONNERSTAG','FREITAG','SAMSTAG'];const hour=now.getHours();const greeting=hour<11?'Guten Morgen':hour<18?'Guten Tag':'Guten Abend';const clock=now.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});const day=$('market-date-label');const title=$('greeting-title');if(day)day.textContent=days[now.getDay()]+' · '+clock;if(title)title.innerHTML=greeting+'<span>.</span>'}
 updateGreeting();setInterval(updateGreeting,10000);
 /* LEO Paper Trading – All-in SOL, RSI 10 / SMA 14, abgeschlossene Kerzen */
-const PAPER_KEY='leo-paper-portfolio-v123',PAPER_START=2000,PAPER_FEE=.001;
+const PAPER_KEY='leo-paper-portfolio-v123',PAPER_START=2000,PAPER_FEE=.001,PAPER_STOP_LOSS=.02;
 function loadPaper(){try{const saved=JSON.parse(localStorage.getItem(PAPER_KEY));if(saved&&saved.version===1)return saved}catch(e){console.warn('Paper-Depot konnte nicht geladen werden',e)}return {version:1,initial:PAPER_START,cash:PAPER_START,position:null,trades:[],realized:0,lastSignalKey:null,startedAt:Date.now()}}
 let paper=loadPaper(),paperLastPrice=0;
 function savePaper(){try{localStorage.setItem(PAPER_KEY,JSON.stringify(paper))}catch(e){console.error('Paper-Depot konnte nicht gespeichert werden',e);$('paper-status').textContent='Speicherfehler – Browser-Speicher prüfen.'}}
@@ -344,7 +344,7 @@ function processPaperSignal(hourCandles,quarterCandles,price){
  const {hour,quarter,hourClosed,quarterClosed,crossAt}=state;
  // Hard emergency stop: evaluated against the live ticker, independent of RSI crosses.
  if(paper.position){
-  const stopPrice=paper.position.entryPrice*(1-0.02);
+  const stopPrice=paper.position.entryPrice*(1-PAPER_STOP_LOSS);
   if(price<=stopPrice){
    executePaperSignal({side:'SELL',reason:'Notfall-Stop-Loss −2,00 %',time:Date.now()},price);
    paper.lastProcessedHourTime=hourClosed.at(-1)?.t||paper.lastProcessedHourTime;
@@ -421,8 +421,9 @@ function buildBackfillSignals(hourRaw,quarterRaw){
   if(hi<0||hData.values[hi]==null||hData.values[hi]<=70||!cross(qData,i,'down'))continue;
   events.push({key:'M15:'+t,side:'SELL',time:t,price:quarters[i].c,reason:'Auslöser 2 · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts'});
  }
-  // Stop-loss checks are added as independent SELL events; exact stop execution price is used when candle trades through it.
-return events.sort((x,y)=>x.time-y.time||(x.side==='SELL'?-1:1));
+ // Hourly low-water checks simulate the independent 2% emergency stop.
+ for(let i=0;i<hours.length;i++)events.push({key:'STOPCHECK:'+hours[i].t,kind:'STOP_CHECK',time:hours[i].t+3600000,candleLow:hours[i].l});
+ return events.sort((x,y)=>x.time-y.time||(x.side==='SELL'?-1:1));
 }
 async function reconcilePaperHistory(){
  const btn=$('paper-reconcile'),status=$('paper-reconcile-status');
@@ -436,6 +437,15 @@ async function reconcilePaperHistory(){
   const lastTradeTime=paper.trades.reduce((v,t)=>Math.max(v,Number(t.time)||0),0);
   let added=0,skipped=0;
   for(const signal of events){
+   if(signal.kind==='STOP_CHECK'){
+    if(paper.position){
+     const stopPrice=paper.position.entryPrice*(1-PAPER_STOP_LOSS);
+     if(signal.candleLow<=stopPrice&&signal.time>lastTradeTime){
+      executePaperSignal({side:'SELL',reason:'Auslöser 3 · Notfall-Stop-Loss −2,00 %'},stopPrice,signal.time);added++;
+     }
+    }
+    continue;
+   }
    if(paper.reconciledSignalKeys.includes(signal.key)){skipped++;continue;}
    if(signal.time<=lastTradeTime){paper.reconciledSignalKeys.push(signal.key);skipped++;continue;}
    paper.reconciledSignalKeys.push(signal.key);
