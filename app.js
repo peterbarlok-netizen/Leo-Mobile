@@ -290,7 +290,7 @@ function drawRsi(candles){
     window.leoTimeRangeSyncing=false;
    };
    mainTimeScale.subscribeVisibleTimeRangeChange(syncTimeRange(mainTimeScale,rsiTimeScale));
-   rsiTimeScale.subscribeVisibleTimeRangeChange(syncTimeRange(rsiTimeScale,mainTimeScale));
+   // Main chart is the master; RSI follows it. Never let the RSI range clamp main-chart navigation.
    window.leoTimeRangeSyncBound=true;
   }
  }
