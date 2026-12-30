@@ -16,7 +16,7 @@ function initTradingViewChart(){
   timeScale:{visible:true,borderColor:'#24515a',timeVisible:true,secondsVisible:false,rightOffset:1,barSpacing:7,minBarSpacing:2},
   crosshair:{mode:L.CrosshairMode.Normal,vertLine:{color:'#20e6cf',width:1,style:2,labelBackgroundColor:'#0c5557'},horzLine:{color:'#20e6cf',width:1,style:2,labelBackgroundColor:'#0c5557'}},
   handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},
-  handleScale:{axisPressedMouseMove:{time:true,price:true},mouseWheel:true,pinch:false},
+  handleScale:{axisPressedMouseMove:false,mouseWheel:false,pinch:false},
   kineticScroll:{mouse:true,touch:true},
   localization:{locale:'de-DE',priceFormatter:price=>Number(price).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}
  });
@@ -219,7 +219,7 @@ function drawRsi(candles){
    timeScale:{visible:false,borderColor:'#24515a',timeVisible:false,secondsVisible:false,rightOffset:1,barSpacing:7,minBarSpacing:2},
    crosshair:{mode:L.CrosshairMode.Normal,vertLine:{color:'rgba(32,230,207,.5)',width:1,style:2},horzLine:{color:'rgba(32,230,207,.5)',width:1,style:2}},
    handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},
-   handleScale:{axisPressedMouseMove:{time:false,price:true},mouseWheel:true,pinch:false}
+   handleScale:{axisPressedMouseMove:false,mouseWheel:false,pinch:false}
   });
   if(typeof ResizeObserver!=='undefined'){
    rsiResizeObserver=new ResizeObserver(()=>{if(rsiChart&&host.clientWidth&&host.clientHeight)rsiChart.resize(host.clientWidth,host.clientHeight)});
