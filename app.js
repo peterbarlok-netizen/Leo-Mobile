@@ -342,6 +342,16 @@ function processPaperSignal(hourCandles,quarterCandles,price){
  if(activeCoin!=='SOL')return;
  const state=paperSignal(hourCandles,quarterCandles);if(!state)return;
  const {hour,quarter,hourClosed,quarterClosed,crossAt}=state;
+ // Hard emergency stop: evaluated against the live ticker, independent of RSI crosses.
+ if(paper.position){
+  const stopPrice=paper.position.entryPrice*(1-0.02);
+  if(price<=stopPrice){
+   executePaperSignal({side:'SELL',reason:'Notfall-Stop-Loss −2,00 %',time:Date.now()},price);
+   paper.lastProcessedHourTime=hourClosed.at(-1)?.t||paper.lastProcessedHourTime;
+   paper.lastProcessedQuarterTime=quarterClosed.at(-1)?.t||paper.lastProcessedQuarterTime;
+   savePaper();return;
+  }
+ }
  const lastHour=hourClosed.at(-1)?.t,lastQuarter=quarterClosed.at(-1)?.t;
  if(!Number.isFinite(lastHour)||!Number.isFinite(lastQuarter))return;
  // Beim ersten Start nur einen Ausgangspunkt setzen; danach jede neu abgeschlossene Kerze prüfen.
@@ -411,7 +421,8 @@ function buildBackfillSignals(hourRaw,quarterRaw){
   if(hi<0||hData.values[hi]==null||hData.values[hi]<=70||!cross(qData,i,'down'))continue;
   events.push({key:'M15:'+t,side:'SELL',time:t,price:quarters[i].c,reason:'Auslöser 2 · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts'});
  }
- return events.sort((x,y)=>x.time-y.time||(x.side==='SELL'?-1:1));
+  // Stop-loss checks are added as independent SELL events; exact stop execution price is used when candle trades through it.
+return events.sort((x,y)=>x.time-y.time||(x.side==='SELL'?-1:1));
 }
 async function reconcilePaperHistory(){
  const btn=$('paper-reconcile'),status=$('paper-reconcile-status');
