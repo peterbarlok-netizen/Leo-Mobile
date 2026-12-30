@@ -279,18 +279,18 @@ function drawRsi(candles){
   // because its first values require the lookback period. This removes the
   // horizontal offset while leaving both vertical price scales independent.
   const mainTimeScale=tvChart.timeScale(),rsiTimeScale=rsiChart.timeScale();
-  const mainVisibleTime=mainTimeScale.getVisibleRange();
-  if(mainVisibleTime)try{rsiTimeScale.setVisibleRange(mainVisibleTime)}catch(e){}
+  // Both charts use the same candle timestamps (the RSI guide series spans the full candle set),
+  // so synchronize the visible logical range. This preserves the same right-side whitespace too.
+  const mainLogicalRange=mainTimeScale.getVisibleLogicalRange();
+  if(mainLogicalRange)try{rsiTimeScale.setVisibleLogicalRange(mainLogicalRange)}catch(e){}
   if(!window.leoTimeRangeSyncBound){
-   window.leoTimeRangeSyncing=false;
-   const syncTimeRange=(source,target)=>range=>{
+   const syncLogicalRange=range=>{
     if(!range||window.leoTimeRangeSyncing)return;
     window.leoTimeRangeSyncing=true;
-    try{target.setVisibleRange(range)}catch(e){}
+    try{rsiTimeScale.setVisibleLogicalRange(range)}catch(e){}
     window.leoTimeRangeSyncing=false;
    };
-   mainTimeScale.subscribeVisibleTimeRangeChange(syncTimeRange(mainTimeScale,rsiTimeScale));
-   // Main chart is the master; RSI follows it. Never let the RSI range clamp main-chart navigation.
+   mainTimeScale.subscribeVisibleLogicalRangeChange(syncLogicalRange);
    window.leoTimeRangeSyncBound=true;
   }
  }
