@@ -1908,3 +1908,8 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
 /* v1.47 · SMA rows are informational only; >70 switches sell check to 15M */
 .strategy-check-result.informational{border:0;background:transparent;color:#91a9b0;padding:0}
 .strategy-check-result.triggered{color:#8ceee5;border:1px solid rgba(32,218,204,.55);background:rgba(0,100,100,.2)}
+
+/* v1.48 · Visually separate the two sell triggers */
+.strategy-trigger-row{background:rgba(255,111,130,.055);border-top:1px solid rgba(255,113,133,.48);border-bottom:1px solid rgba(255,113,133,.28)}
+.strategy-trigger-row b{color:#ffd4d8;letter-spacing:.1px}
+.strategy-check-section .strategy-trigger-row:nth-of-type(3){margin-top:5px;border-top:2px solid rgba(255,113,133,.6)}
