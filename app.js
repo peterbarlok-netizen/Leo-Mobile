@@ -299,15 +299,16 @@ function renderAnalysis(hourCandles,quarterCandles){
  const h=calculateCustomRsiSma(hourCandles.slice(0,-1),10,14),m=calculateCustomRsiSma(quarterCandles.slice(0,-1),10,14);
  if(!h||!m)return;
  const buyGap=Math.abs(h.rsi-h.sma),sellHourGap=Math.abs(h.rsi-h.sma),sellQuarterGap=Math.abs(m.rsi-m.sma);
- const buyOk=buyGap<=0.5,sellHourActive=h.rsi>70,sellHourOk=sellHourActive?sellQuarterGap<=0.5:sellHourGap<=0.5,sellQuarterOk=sellQuarterGap<=0.5;
+ const buyOk=buyGap<=0.5,sellHourActive=h.rsi>70,sellHourOk=sellHourGap<=0.5,sellQuarterOk=sellQuarterGap<=0.5;
  const value=n=>Number(n).toFixed(2).replace('.',',');
- const row=(id,actual,condition,state)=>{const el=$(id);if(!el)return;el.querySelector('[data-value]').textContent=actual;el.querySelector('[data-condition]').textContent=condition;const s=el.querySelector('[data-result]');if(state===null){s.textContent='';s.className='strategy-check-result informational';}else if(state==='active'){s.textContent='15M aktiv';s.className='strategy-check-result triggered';}else{s.textContent=state?'Erfüllt':'Nicht erfüllt';s.className='strategy-check-result '+(state?'fulfilled':'unfulfilled');}};
- row('check-buy-rsi',value(h.rsi),'Abstand ≤ 1,5',buyOk);
+ const row=(id,actual,condition,state)=>{const el=$(id);if(!el)return;el.querySelector('[data-value]').textContent=actual;el.querySelector('[data-condition]').textContent=condition;const s=el.querySelector('[data-result]');if(!s)return;if(state===null){s.textContent='';s.className='strategy-check-result informational';}else{s.textContent=state?'Erfüllt':'Nicht erfüllt';s.className='strategy-check-result '+(state?'fulfilled':'unfulfilled');}};
+ row('check-buy-rsi',value(h.rsi),'Toleranz ±0,5',buyOk);
  row('check-buy-sma',value(h.sma),'Referenzwert',null);
- row('check-sell-threshold',value(h.rsi),sellHourActive?'> 70 · 15M-Prüfung':'Abstand ≤ 1,5',sellHourActive?'active':sellHourGap<=0.5);
- row('check-sell-sma1h',value(h.sma),'Referenzwert',null);
- row('check-sell-rsi15',value(m.rsi),'Abstand ≤ 1,5',sellQuarterOk);
- row('check-sell-sma15',value(m.sma),'Referenzwert',null);
+ row('check-sell1-rsi',value(h.rsi),'Toleranz ±0,5',sellHourOk);
+ row('check-sell1-sma',value(h.sma),'Referenzwert',null);
+ row('check-sell2-rsi1h',value(h.rsi),'Trigger > 70',sellHourActive);
+ row('check-sell2-rsi15',value(m.rsi),'Toleranz ±0,5',sellQuarterOk);
+ row('check-sell2-sma15',value(m.sma),'Referenzwert',null);
 }
 
 const coins={SOL:{name:'Solana',symbol:'SOLUSDT',logo:'./assets/LEO_SOL_Solana.png'},BTC:{name:'Bitcoin',symbol:'BTCUSDT',logo:'./assets/LEO_BTC_Bitcoin.png'},LINK:{name:'Chainlink',symbol:'LINKUSDT',logo:'./assets/LEO_LINK_Chainlink.png'},SUI:{name:'Sui',symbol:'SUIUSDT',logo:'./assets/LEO_SUI_Sui.png'}};
