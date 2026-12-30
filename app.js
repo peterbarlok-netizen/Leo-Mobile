@@ -322,18 +322,18 @@ function paperSignal(hourCandles,quarterCandles){
  };
  return {hour:h,quarter:m,hourClosed:hc,quarterClosed:qc,crossAt};
 }
-function executePaperSignal(signal,price){
+function executePaperSignal(signal,price,executionTime=Date.now()){
  if(!signal||!signal.side||!Number.isFinite(price)||price<=0)return;
  if(signal.side==='BUY'&&!paper.position&&paper.cash>0){
   const cashSpent=paper.cash,fee=cashSpent*PAPER_FEE,execution=price,quantity=(cashSpent-fee)/execution;
-  paper.position={quantity,entryPrice:execution,costBasis:cashSpent,entryTime:Date.now()};
+  paper.position={quantity,entryPrice:execution,costBasis:cashSpent,entryTime:executionTime};
   paper.cash=0;
-  paper.trades.unshift({side:'BUY',time:Date.now(),price:execution,quantity,fee,reason:signal.reason,pnl:null});
+  paper.trades.unshift({side:'BUY',time:executionTime,price:execution,quantity,fee,reason:signal.reason,pnl:null});
   $('paper-status').textContent='SOL gekauft · gesamtes Guthaben investiert';
  }else if(signal.side==='SELL'&&paper.position){
   const pos=paper.position,execution=price,gross=pos.quantity*execution,fee=gross*PAPER_FEE,net=gross-fee,pnl=net-pos.costBasis;
   paper.cash=net;paper.realized+=pnl;paper.position=null;
-  paper.trades.unshift({side:'SELL',time:Date.now(),price:execution,quantity:pos.quantity,fee,reason:signal.reason,pnl});
+  paper.trades.unshift({side:'SELL',time:executionTime,price:execution,quantity:pos.quantity,fee,reason:signal.reason,pnl});
   $('paper-status').textContent='SOL vollständig verkauft · '+(pnl>=0?'Gewinn ':'Verlust ')+euro(pnl);
  }else $('paper-status').textContent=paper.position?'Position halten · kein Verkaufssignal':'Keine Position · warte auf Kaufsignal';
  savePaper();renderPaper(price);
@@ -383,6 +383,64 @@ function renderPaper(price=paperLastPrice){
  $('paper-position-detail').innerHTML=p?'<span>OFFENE POSITION · EINSTIEG '+euro(p.entryPrice)+'</span><b>'+p.quantity.toFixed(6).replace('.',',')+' SOL · Einsatz '+euro(p.costBasis)+'</b>':'<span>AKTUELLE POSITION</span><b>Keine offene Position</b>';
  $('paper-trades').innerHTML=paper.trades.length?paper.trades.slice(0,40).map(t=>'<div class="paper-trade"><div><b class="'+(t.side==='BUY'?'positive':'negative')+'">'+(t.side==='BUY'?'KAUF':'VERKAUF')+' · '+t.quantity.toFixed(6).replace('.',',')+' SOL</b><small>'+new Date(t.time).toLocaleString('de-DE')+' · '+t.reason+'</small></div><div><b>'+euro(t.price)+'</b><small>Gebühr '+euro(t.fee)+(t.pnl===null?'':' · P/L '+(t.pnl>=0?'+':'')+euro(t.pnl))+'</small></div></div>').join(''):'<p class="bt-status">Noch keine Trades. LEO wartet auf ein neues bestätigtes Signal.</p>';
 }
+async function fetchKlinesRange(symbol,interval,days){
+ const end=Date.now(),start=end-days*86400000,all=[];let cursor=start;
+ while(cursor<end){
+  const batch=await api('/klines?symbol='+symbol+'&interval='+interval+'&limit=1000&startTime='+cursor+'&endTime='+end);
+  if(!Array.isArray(batch)||!batch.length)break;
+  all.push(...batch);const next=Number(batch[batch.length-1][0])+1;if(next<=cursor)break;cursor=next;
+  if(batch.length<1000)break;
+ }
+ return all;
+}
+function buildBackfillSignals(hourRaw,quarterRaw){
+ const hours=candles(hourRaw).filter(c=>c.t+3600000<=Date.now());
+ const quarters=candles(quarterRaw).filter(c=>c.t+900000<=Date.now());
+ const events=[];
+ const hData=calculateCustomRsiSma(hours,10,14),qData=calculateCustomRsiSma(quarters,10,14);
+ if(!hData||!qData)return events;
+ const cross=(d,i,dir)=>i>0&&d.values[i-1]!=null&&d.smoothed[i-1]!=null&&d.values[i]!=null&&d.smoothed[i]!=null&&(dir==='up'?d.values[i-1]<=d.smoothed[i-1]&&d.values[i]>d.smoothed[i]:d.values[i-1]>=d.smoothed[i-1]&&d.values[i]<d.smoothed[i]);
+ for(let i=1;i<hours.length;i++){
+  const t=hours[i].t+3600000;
+  if(cross(hData,i,'up'))events.push({key:'H1:'+t,side:'BUY',time:t,price:hours[i].c,reason:'RSI 1H kreuzt SMA 14 aufwärts'});
+  if(cross(hData,i,'down'))events.push({key:'H1:'+t,side:'SELL',time:t,price:hours[i].c,reason:'Auslöser 1 · RSI 1H kreuzt SMA 14 abwärts'});
+ }
+ for(let i=1;i<quarters.length;i++){
+  const t=quarters[i].t+900000;
+  const hi=hours.findIndex(c=>c.t+3600000>t)-1;
+  if(hi<0||hData.values[hi]==null||hData.values[hi]<=70||!cross(qData,i,'down'))continue;
+  events.push({key:'M15:'+t,side:'SELL',time:t,price:quarters[i].c,reason:'Auslöser 2 · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts'});
+ }
+ return events.sort((x,y)=>x.time-y.time||(x.side==='SELL'?-1:1));
+}
+async function reconcilePaperHistory(){
+ const btn=$('paper-reconcile'),status=$('paper-reconcile-status');
+ if(btn.disabled)return;btn.disabled=true;btn.textContent='DATEN WERDEN GELADEN …';
+ try{
+  const days=Number($('paper-reconcile-days').value||7);
+  status.textContent='Lade '+days+' Tage Binance-Kerzen für SOL/USDT …';
+  const [hRaw,qRaw]=await Promise.all([fetchKlinesRange('SOLUSDT','1h',days),fetchKlinesRange('SOLUSDT','15m',days)]);
+  const events=buildBackfillSignals(hRaw,qRaw);
+  if(!Array.isArray(paper.reconciledSignalKeys))paper.reconciledSignalKeys=[];
+  const lastTradeTime=paper.trades.reduce((v,t)=>Math.max(v,Number(t.time)||0),0);
+  let added=0,skipped=0;
+  for(const signal of events){
+   if(paper.reconciledSignalKeys.includes(signal.key)){skipped++;continue;}
+   if(signal.time<=lastTradeTime){paper.reconciledSignalKeys.push(signal.key);skipped++;continue;}
+   paper.reconciledSignalKeys.push(signal.key);
+   if(signal.side==='BUY'&&!paper.position&&paper.cash>0){executePaperSignal(signal,signal.price,signal.time);added++;}
+   else if(signal.side==='SELL'&&paper.position){executePaperSignal(signal,signal.price,signal.time);added++;}
+   else skipped++;
+  }
+  paper.lastProcessedHourTime=Math.max(Number(paper.lastProcessedHourTime)||0,...candles(hRaw).map(c=>c.t));
+  paper.lastProcessedQuarterTime=Math.max(Number(paper.lastProcessedQuarterTime)||0,...candles(qRaw).map(c=>c.t));
+  paper.lastReconciledAt=Date.now();savePaper();renderPaper(paperLastPrice);
+  status.textContent='Abgleich abgeschlossen: '+added+' Trades nachgetragen, '+skipped+' Signale übersprungen. Geprüft: '+events.length+' Signale · '+days+' Tage.';
+  $('paper-status').textContent='Historischer Abgleich abgeschlossen · '+added+' Trades nachgetragen';
+ }catch(error){status.textContent='Abgleich fehlgeschlagen: '+error.message;console.error('Paper history reconciliation',error);}
+ finally{btn.disabled=false;btn.textContent='FEHLENDE TRADES NACHHOLEN';}
+}
+$('paper-reconcile').addEventListener('click',reconcilePaperHistory);
 $('paper-reset').addEventListener('click',()=>{if(!confirm('Virtuelles Depot wirklich auf 2.000 € zurücksetzen und die Trade-Historie löschen?'))return;paper={version:1,initial:PAPER_START,cash:PAPER_START,position:null,trades:[],realized:0,lastSignalKey:null,startedAt:Date.now()};savePaper();$('paper-status').textContent='Depot zurückgesetzt · wartet auf neues Signal';renderPaper(paperLastPrice)});
 renderPaper();
 // Einmaliger Nachtrag und Preisabgleich des historischen Kaufs vom 29.12.2026.
