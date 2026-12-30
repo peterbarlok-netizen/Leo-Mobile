@@ -78,6 +78,7 @@ function draw(raw){
  if(!Array.isArray(raw)||raw.length<2)throw Error('Zu wenige Kursdaten für den Chart');
  chartData=candles(raw);
  const savedScrollPosition=tvChart?tvChart.timeScale().scrollPosition():null;
+ const preserveScrollPosition=savedScrollPosition!==null&&!chartNeedsFit;
  initTradingViewChart();
  if(!tvChart)throw Error('TradingView Chartbibliothek konnte nicht geladen werden');
  const data=chartData.map(c=>({time:Math.floor(c.t/1000),open:c.o,high:c.h,low:c.l,close:c.c,value:c.c}));
@@ -118,7 +119,7 @@ function draw(raw){
    volumeSeries.setData(chartData.map(c=>({time:Math.floor(c.t/1000),value:c.v,color:c.c>=c.o?'rgba(40,224,176,.68)':'rgba(255,113,133,.68)'})));
   }catch(error){volumeSeries=null;console.warn('Volume konnte nicht geladen werden',error);}
  }
- if(savedScrollPosition!==null&&!chartNeedsFit){tvChart.timeScale().scrollToPosition(savedScrollPosition,false);}
+ if(preserveScrollPosition){tvChart.timeScale().scrollToPosition(savedScrollPosition,false);}
  }
 function calculateRsiSeries(candles,period=14){
  if(candles.length<=period)return [];
