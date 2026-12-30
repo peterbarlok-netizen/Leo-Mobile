@@ -135,7 +135,7 @@ function renderBuyGauge(hourCandles,quarterCandles){
  const hourCrossUp=hi>0&&h.values[hi-1]!=null&&h.smoothed[hi-1]!=null&&h.values[hi-1]<=h.smoothed[hi-1]&&h.values[hi]>h.smoothed[hi];
  const quarterCrossDown=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]>=m.smoothed[mi-1]&&m.values[mi]<m.smoothed[mi];
  const sellByHour=hourCrossDown;
- const sellByOverbought=h.rsi>75&&quarterCrossDown;
+ const sellByOverbought=h.rsi>70&&quarterCrossDown;
  const buyReady=hourCrossUp;
  const clamp=v=>Math.max(0,Math.min(1,v));
  let angle=0,phase='ABWARTEN';
@@ -265,26 +265,22 @@ function drawRsi(candles){
   }
  }
 }
-function drawAnalysisRsi(cs){
- const host=$('analysis-rsi-chart');if(!host||!window.LightweightCharts)return;
- const calc=calculateCustomRsiSma(cs,10,14);if(!calc)return;
- const L=window.LightweightCharts;
- if(!analysisRsiChart){
-  analysisRsiChart=L.createChart(host,{width:Math.max(1,host.clientWidth),height:Math.max(1,host.clientHeight),autoSize:false,layout:{background:{type:'solid',color:'#06151d'},textColor:'#91aab5',fontFamily:'DM Sans, sans-serif',fontSize:9,attributionLogo:false},grid:{vertLines:{color:'rgba(18,57,67,.35)',style:2},horzLines:{color:'rgba(23,67,76,.5)',style:2}},rightPriceScale:{visible:true,borderColor:'#24515a',minimumWidth:38,autoScale:false,scaleMargins:{top:.08,bottom:.08}},timeScale:{visible:true,borderColor:'#24515a',timeVisible:false,secondsVisible:false,rightOffset:2,barSpacing:7,minBarSpacing:2},crosshair:{mode:L.CrosshairMode.Normal,vertLine:{color:'rgba(32,230,207,.5)',width:1,style:2},horzLine:{color:'rgba(32,230,207,.5)',width:1,style:2}},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{axisPressedMouseMove:{time:true,price:true},mouseWheel:true,pinch:true}});
-  analysisRsiSeries=analysisRsiChart.addSeries(L.LineSeries,{color:'#20e6cf',lineWidth:2,priceLineVisible:false,lastValueVisible:true,crosshairMarkerVisible:false,priceFormat:{type:'price',precision:1,minMove:.1}});
-  analysisSmaSeries=analysisRsiChart.addSeries(L.LineSeries,{color:'#e5b85c',lineWidth:2,priceLineVisible:false,lastValueVisible:true,crosshairMarkerVisible:false,priceFormat:{type:'price',precision:1,minMove:.1}});
-  [30,70].forEach(level=>{const line=analysisRsiChart.addSeries(L.LineSeries,{color:'rgba(145,170,181,.5)',lineWidth:1,lineStyle:L.LineStyle.Dashed,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});analysisRsiGuides.push(line)});
-  analysisRsiChart.priceScale('right').setAutoScale(false);analysisRsiChart.priceScale('right').setVisibleRange({from:0,to:100});
-  if(typeof ResizeObserver!=='undefined'){analysisRsiResizeObserver=new ResizeObserver(()=>{if(analysisRsiChart&&host.clientWidth&&host.clientHeight)analysisRsiChart.resize(host.clientWidth,host.clientHeight)});analysisRsiResizeObserver.observe(host)}
- }
- const rsiData=[],smaData=[];
- calc.values.forEach((v,i)=>{const time=Math.floor(cs[i].t/1000);if(v!==null)rsiData.push({time,value:v});if(calc.smoothed[i]!==null)smaData.push({time,value:calc.smoothed[i]})});
- analysisRsiSeries.setData(rsiData);analysisSmaSeries.setData(smaData);
- analysisRsiGuides.forEach((line,i)=>line.setData(cs.map(c=>({time:Math.floor(c.t/1000),value:i===0?30:70}))));
- analysisRsiChart.timeScale().fitContent();
- const label=document.querySelector('.analysis-rsi-timeframe');if(label)label.textContent=analysisRsiInterval==='1h'?'1H · Stundenbasis':'15 MIN · Viertelstundenbasis';
+function renderAnalysis(hourCandles,quarterCandles){
+ const h=calculateCustomRsiSma(hourCandles.slice(0,-1),10,14),m=calculateCustomRsiSma(quarterCandles.slice(0,-1),10,14);
+ if(!h||!m)return;
+ const hi=h.values.length-1,mi=m.values.length-1;
+ const cross=(v,s,i,d)=>i>0&&v[i-1]!=null&&s[i-1]!=null&&(d==='up'?v[i-1]<=s[i-1]&&v[i]>s[i]:v[i-1]>=s[i-1]&&v[i]<s[i]);
+ const buyCross=cross(h.values,h.smoothed,hi,'up'),sellHourCross=cross(h.values,h.smoothed,hi,'down'),sellQuarterCross=cross(m.values,m.smoothed,mi,'down');
+ const sellOverbought=h.rsi>70&&sellQuarterCross,buySignal=buyCross,sellSignal=sellHourCross||sellOverbought;
+ const status=$('strategy-signal-status'),next=$('strategy-next-signal');
+ if(status){status.textContent=buySignal?'KAUFSIGNAL':sellSignal?'VERKAUFSSIGNAL':'';status.className='strategy-signal-status'+(buySignal?' buy':sellSignal?' sell':'');}
+ if(next)next.textContent=buySignal?'Kaufsignal bestätigt · RSI 1H kreuzt SMA 14 aufwärts':sellSignal?(sellHourCross?'Verkauf bestätigt · RSI 1H kreuzt SMA 14 abwärts':'Verkauf bestätigt · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts'):'';
+ const value=n=>Number(n).toFixed(2).replace('.',',');
+ const row=(id,actual,condition,ok)=>{const el=$(id);if(!el)return;el.querySelector('[data-value]').textContent=actual;el.querySelector('[data-condition]').textContent=condition;const s=el.querySelector('[data-result]');s.textContent=ok?'Erfüllt':'Nicht erfüllt';s.className='strategy-check-result '+(ok?'fulfilled':'unfulfilled');};
+ row('check-buy-rsi',value(h.rsi),'—',true);row('check-buy-sma',value(h.sma),'—',true);row('check-buy-cross',buyCross?'Ja':'Nein','Aufwärtskreuz',buyCross);
+ row('check-sell-threshold',value(h.rsi),'> 70',h.rsi>70);row('check-sell-sma1h',value(h.sma),'—',true);row('check-sell-cross1h',sellHourCross?'Ja':'Nein','Abwärtskreuz',sellHourCross);
+ row('check-sell-rsi15',value(m.rsi),'—',true);row('check-sell-sma15',value(m.sma),'—',true);row('check-sell-cross15',sellQuarterCross?'Ja':'Nein','Abwärtskreuz',sellQuarterCross);
 }
-function renderAnalysis(rsiCandles){let c=daily.slice(0,-1);drawAnalysisRsi(rsiCandles||c)}
 
 const coins={SOL:{name:'Solana',symbol:'SOLUSDT',logo:'./assets/LEO_SOL_Solana.png'},BTC:{name:'Bitcoin',symbol:'BTCUSDT',logo:'./assets/LEO_BTC_Bitcoin.png'},LINK:{name:'Chainlink',symbol:'LINKUSDT',logo:'./assets/LEO_LINK_Chainlink.png'},SUI:{name:'Sui',symbol:'SUIUSDT',logo:'./assets/LEO_SUI_Sui.png'}};
 function updateGreeting(){const now=new Date();const days=['SONNTAG','MONTAG','DIENSTAG','MITTWOCH','DONNERSTAG','FREITAG','SAMSTAG'];const hour=now.getHours();const greeting=hour<11?'Guten Morgen':hour<18?'Guten Tag':'Guten Abend';const clock=now.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});const day=$('market-date-label');const title=$('greeting-title');if(day)day.textContent=days[now.getDay()]+' · '+clock;if(title)title.innerHTML=greeting+'<span>.</span>'}
@@ -302,8 +298,8 @@ function paperSignal(hourCandles,quarterCandles){
  const hourDown=hi>0&&h.values[hi-1]!=null&&h.smoothed[hi-1]!=null&&h.values[hi-1]>=h.smoothed[hi-1]&&h.values[hi]<h.smoothed[hi];
  const hourUp=hi>0&&h.values[hi-1]!=null&&h.smoothed[hi-1]!=null&&h.values[hi-1]<=h.smoothed[hi-1]&&h.values[hi]>h.smoothed[hi];
  const quarterDown=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]>=m.smoothed[mi-1]&&m.values[mi]<m.smoothed[mi];
- const sellHour=hourDown,sellOverbought=h.rsi>75&&quarterDown,buy=hourUp;
- return {side:sellHour||sellOverbought?'SELL':buy?'BUY':null,reason:sellHour?'1H-RSI kreuzt SMA 14 abwärts':sellOverbought?'1H-RSI über 75 und 15M-Abwärtskreuz':'1H-RSI kreuzt SMA 14 aufwärts',hourTime:hourCandles.at(-2).t,quarterTime:quarterCandles.at(-2).t};
+ const sellHour=hourDown,sellOverbought=h.rsi>70&&quarterDown,buy=hourUp;
+ return {side:sellHour||sellOverbought?'SELL':buy?'BUY':null,reason:sellHour?'1H-RSI kreuzt SMA 14 abwärts':sellOverbought?'1H-RSI über 70 und 15M-Abwärtskreuz':'1H-RSI kreuzt SMA 14 aufwärts',hourTime:hourCandles.at(-2).t,quarterTime:quarterCandles.at(-2).t};
 }
 function executePaperSignal(signal,price){
  if(!signal||!signal.side||!Number.isFinite(price)||price<=0)return;
@@ -396,7 +392,7 @@ async function refresh(){
   if($('rsi-stage'))drawRsi(candles(raw));
    renderBuyGauge(candles(hourRaw),candles(quarterRaw));
   paperLastPrice=+ticker.lastPrice;processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);renderPaper(paperLastPrice);
-  if(activeCoin==='SOL'){let day=await api('/klines?symbol=SOLUSDT&interval=1d&limit=260');daily=candles(day);renderAnalysis(candles(analysisRsiInterval==='1h'?hourRaw:quarterRaw))}
+  if(activeCoin==='SOL'){let day=await api('/klines?symbol=SOLUSDT&interval=1d&limit=260');daily=candles(day);renderAnalysis(candles(hourRaw),candles(quarterRaw))}
  }catch(e){if($('connection-status'))$('connection-status').textContent='OFFLINE';$('market-status').textContent='DATEN NICHT VERFÜGBAR';console.error(e)}
 }
 document.querySelectorAll('[data-rsi-interval]').forEach(b=>b.addEventListener('click',()=>{
