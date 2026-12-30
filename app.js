@@ -77,28 +77,23 @@ function movingAverageSeries(candles,period){
 function draw(raw){
  if(!Array.isArray(raw)||raw.length<2)throw Error('Zu wenige Kursdaten für den Chart');
  chartData=candles(raw);
- const savedScrollPosition=tvChart?tvChart.timeScale().scrollPosition():null;
- const preserveScrollPosition=savedScrollPosition!==null&&!chartNeedsFit;
  initTradingViewChart();
  if(!tvChart)throw Error('TradingView Chartbibliothek konnte nicht geladen werden');
  const data=chartData.map(c=>({time:Math.floor(c.t/1000),open:c.o,high:c.h,low:c.l,close:c.c,value:c.c}));
- if(tvSeries){try{tvChart.removeSeries(tvSeries)}catch(e){}tvSeries=null;}
- Object.values(emaSeries).forEach(series=>{try{tvChart.removeSeries(series)}catch(e){}});
- emaSeries={};
- if(volumeSeries){try{tvChart.removeSeries(volumeSeries)}catch(e){}volumeSeries=null;}
- if(chartType==='line'){
-  tvSeries=tvChart.addSeries(window.LightweightCharts.AreaSeries,{
-   lineColor:'#20e6cf',topColor:'rgba(32,230,207,.28)',bottomColor:'rgba(32,230,207,0)',
-   lineWidth:2,priceFormat:{type:'price',precision:2,minMove:0.01},priceLineVisible:true,lastValueVisible:true,crosshairMarkerVisible:true
+ const wantsLine=chartType==='line';
+ const currentIsLine=tvSeries&&tvSeries._leoType==='line';
+ if(!tvSeries||wantsLine!==currentIsLine){
+  if(tvSeries){try{tvChart.removeSeries(tvSeries)}catch(e){}tvSeries=null;}
+  tvSeries=tvChart.addSeries(wantsLine?window.LightweightCharts.AreaSeries:window.LightweightCharts.CandlestickSeries,wantsLine?{
+   lineColor:'#20e6cf',topColor:'rgba(32,230,207,.28)',bottomColor:'rgba(32,230,207,0)',lineWidth:2,
+   priceFormat:{type:'price',precision:2,minMove:0.01},priceLineVisible:true,lastValueVisible:true,crosshairMarkerVisible:true
+  }:{
+   upColor:'#28e0b0',downColor:'#ff7185',borderUpColor:'#28e0b0',borderDownColor:'#ff7185',wickUpColor:'#28e0b0',wickDownColor:'#ff7185',
+   priceFormat:{type:'price',precision:2,minMove:0.01},priceLineVisible:true,lastValueVisible:true
   });
-  tvSeries.setData(data.map(c=>({time:c.time,value:c.close})));
- }else{
-  tvSeries=tvChart.addSeries(window.LightweightCharts.CandlestickSeries,{
-   upColor:'#28e0b0',downColor:'#ff7185',borderUpColor:'#28e0b0',borderDownColor:'#ff7185',
-   wickUpColor:'#28e0b0',wickDownColor:'#ff7185',priceFormat:{type:'price',precision:2,minMove:0.01},priceLineVisible:true,lastValueVisible:true
-  });
-  tvSeries.setData(data.map(({time,open,high,low,close})=>({time,open,high,low,close})));
+  tvSeries._leoType=chartType;
  }
+ tvSeries.setData(wantsLine?data.map(c=>({time:c.time,value:c.close})):data.map(({time,open,high,low,close})=>({time,open,high,low,close})));
  if(chartNeedsFit){tvChart.timeScale().fitContent();tvChart.priceScale('right').applyOptions({autoScale:true});chartNeedsFit=false;}
  tvChart.priceScale('right').applyOptions({autoScale:false});
  $('chart-label').textContent=activeCoin+' / USDT · '+interval.toUpperCase().replace('1D','1T');
@@ -106,21 +101,18 @@ function draw(raw){
  emaConfig.forEach(([key,period,color])=>{
   try{
    const values=movingAverageSeries(chartData,period);if(!values.length)return;
-   const series=tvChart.addSeries(window.LightweightCharts.LineSeries,{
-    color,lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,visible:indicatorState[key]
-   });
-   series.setData(values);emaSeries[key]=series;
-  }catch(error){console.warn('EMA '+period+' konnte nicht geladen werden',error);}
+   if(!emaSeries[key])emaSeries[key]=tvChart.addSeries(window.LightweightCharts.LineSeries,{color,lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,visible:indicatorState[key]});
+   emaSeries[key].setData(values);
+  }catch(error){console.warn('EMA '+period+' konnte nicht aktualisiert werden',error);}
  });
  if(indicatorState.volume){
   try{
-   volumeSeries=tvChart.addSeries(window.LightweightCharts.HistogramSeries,{priceScaleId:'leo-volume',priceFormat:{type:'volume'},base:0,lastValueVisible:false,priceLineVisible:false});
+   if(!volumeSeries)volumeSeries=tvChart.addSeries(window.LightweightCharts.HistogramSeries,{priceScaleId:'leo-volume',priceFormat:{type:'volume'},base:0,lastValueVisible:false,priceLineVisible:false});
    tvChart.priceScale('leo-volume').applyOptions({scaleMargins:{top:.82,bottom:0},visible:false});
    volumeSeries.setData(chartData.map(c=>({time:Math.floor(c.t/1000),value:c.v,color:c.c>=c.o?'rgba(40,224,176,.68)':'rgba(255,113,133,.68)'})));
-  }catch(error){volumeSeries=null;console.warn('Volume konnte nicht geladen werden',error);}
- }
- if(preserveScrollPosition){tvChart.timeScale().scrollToPosition(savedScrollPosition,false);}
- }
+  }catch(error){console.warn('Volume konnte nicht aktualisiert werden',error);}
+ }else if(volumeSeries){try{tvChart.removeSeries(volumeSeries)}catch(e){}volumeSeries=null;}
+}
 function calculateRsiSeries(candles,period=14){
  if(candles.length<=period)return [];
  const out=[];let gain=0,loss=0;
@@ -406,7 +398,10 @@ renderPaper();
  $('paper-status').textContent='Historischer Kauf nachgetragen · 29.12.2026 · 59,16 USDT';
 })();
  
+let refreshInFlight=false;
 async function refresh(){
+ if(refreshInFlight)return;
+ refreshInFlight=true;
  const meta=coins[activeCoin];
  try{
   let [ticker,raw,hourRaw,quarterRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300')]);
@@ -419,10 +414,11 @@ async function refresh(){
   $('market-status').textContent='LIVE-DATEN';
   draw(raw);
   if($('rsi-stage'))drawRsi(candles(raw));
-   renderBuyGauge(candles(hourRaw),candles(quarterRaw));
+  renderBuyGauge(candles(hourRaw),candles(quarterRaw));
+  if(activeCoin==='SOL')renderAnalysis(candles(hourRaw),candles(quarterRaw));
   paperLastPrice=+ticker.lastPrice;processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);renderPaper(paperLastPrice);
-  if(activeCoin==='SOL'){let day=await api('/klines?symbol=SOLUSDT&interval=1d&limit=260');daily=candles(day);renderAnalysis(candles(hourRaw),candles(quarterRaw))}
  }catch(e){if($('connection-status'))$('connection-status').textContent='OFFLINE';$('market-status').textContent='DATEN NICHT VERFÜGBAR';console.error(e)}
+ finally{refreshInFlight=false;}
 }
 document.querySelectorAll('[data-rsi-interval]').forEach(b=>b.addEventListener('click',()=>{
  analysisRsiInterval=b.dataset.rsiInterval;
