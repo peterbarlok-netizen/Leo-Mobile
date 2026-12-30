@@ -288,19 +288,17 @@ function drawRsi(candles){
  }
 }
 function renderAnalysis(hourCandles,quarterCandles){
+ // Anzeige verwendet exakt dieselbe RSI10/SMA14-Berechnung wie die Strategie,
+ // jeweils auf der letzten vollständig abgeschlossenen Kerze.
  const h=calculateCustomRsiSma(hourCandles.slice(0,-1),10,14),m=calculateCustomRsiSma(quarterCandles.slice(0,-1),10,14);
  if(!h||!m)return;
- const buyGap=Math.abs(h.rsi-h.sma),sellHourGap=Math.abs(h.rsi-h.sma),sellQuarterGap=Math.abs(m.rsi-m.sma);
- const buyOk=buyGap<=0.5,sellHourActive=h.rsi>70,sellHourOk=sellHourGap<=0.5,sellQuarterOk=sellQuarterGap<=0.5;
+ const buyOk=Math.abs(h.rsi-h.sma)<=0.5,sellHourActive=h.rsi>70,sellHourOk=Math.abs(h.rsi-h.sma)<=0.5,sellQuarterOk=Math.abs(m.rsi-m.sma)<=0.5;
  const value=n=>Number(n).toFixed(2).replace('.',',');
  const row=(id,actual,condition,state)=>{const el=$(id);if(!el)return;el.querySelector('[data-value]').textContent=actual;el.querySelector('[data-condition]').textContent=condition;const s=el.querySelector('[data-result]');if(!s)return;if(state===null){s.textContent='';s.className='strategy-check-result informational';}else{s.textContent=state?'Erfüllt':'Nicht erfüllt';s.className='strategy-check-result '+(state?'fulfilled':'unfulfilled');}};
- row('check-buy-rsi',value(h.rsi),'Toleranz ±0,5',buyOk);
- row('check-buy-sma',value(h.sma),'Referenzwert',null);
- row('check-sell1-rsi',value(h.rsi),'Toleranz ±0,5',sellHourOk);
- row('check-sell1-sma',value(h.sma),'Referenzwert',null);
- row('check-sell2-rsi1h',value(h.rsi),'Trigger > 70',sellHourActive);
- row('check-sell2-rsi15',value(m.rsi),'Toleranz ±0,5',sellQuarterOk);
- row('check-sell2-sma15',value(m.sma),'Referenzwert',null);
+ row('check-buy-rsi',value(h.rsi),'Toleranz ±0,5',buyOk);row('check-buy-sma',value(h.sma),'Referenzwert',null);
+ row('check-sell1-rsi',value(h.rsi),'Toleranz ±0,5',sellHourOk);row('check-sell1-sma',value(h.sma),'Referenzwert',null);
+ row('check-sell2-rsi1h',value(h.rsi),'Trigger > 70',sellHourActive);row('check-sell2-rsi15',value(m.rsi),'Toleranz ±0,5',sellQuarterOk);row('check-sell2-sma15',value(m.sma),'Referenzwert',null);
+ const stamp=$('analysis-data-time');if(stamp)stamp.textContent='Letzte abgeschlossene Kerze · '+new Date(hourCandles.at(-2).t).toLocaleString('de-DE');
 }
 
 const coins={SOL:{name:'Solana',symbol:'SOLUSDT',logo:'./assets/LEO_SOL_Solana.png'},BTC:{name:'Bitcoin',symbol:'BTCUSDT',logo:'./assets/LEO_BTC_Bitcoin.png'},LINK:{name:'Chainlink',symbol:'LINKUSDT',logo:'./assets/LEO_LINK_Chainlink.png'},SUI:{name:'Sui',symbol:'SUIUSDT',logo:'./assets/LEO_SUI_Sui.png'}};
@@ -313,14 +311,16 @@ let paper=loadPaper(),paperLastPrice=0;
 function savePaper(){try{localStorage.setItem(PAPER_KEY,JSON.stringify(paper))}catch(e){console.error('Paper-Depot konnte nicht gespeichert werden',e);$('paper-status').textContent='Speicherfehler – Browser-Speicher prüfen.'}}
 function euro(n){return Number(n||0).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
 function paperSignal(hourCandles,quarterCandles){
- const h=calculateCustomRsiSma(hourCandles.slice(0,-1),10,14),m=calculateCustomRsiSma(quarterCandles.slice(0,-1),10,14);
+ const hc=hourCandles.slice(0,-1),qc=quarterCandles.slice(0,-1);
+ const h=calculateCustomRsiSma(hc,10,14),m=calculateCustomRsiSma(qc,10,14);
  if(!h||!m)return null;
- const hi=h.values.length-1,mi=m.values.length-1;
- const hourDown=hi>0&&h.values[hi-1]!=null&&h.smoothed[hi-1]!=null&&h.values[hi-1]>=h.smoothed[hi-1]&&h.values[hi]<h.smoothed[hi];
- const hourUp=hi>0&&h.values[hi-1]!=null&&h.smoothed[hi-1]!=null&&h.values[hi-1]<=h.smoothed[hi-1]&&h.values[hi]>h.smoothed[hi];
- const quarterDown=mi>0&&m.values[mi-1]!=null&&m.smoothed[mi-1]!=null&&m.values[mi-1]>=m.smoothed[mi-1]&&m.values[mi]<m.smoothed[mi];
- const sellHour=hourDown,sellOverbought=h.rsi>70&&quarterDown,buy=hourUp;
- return {side:sellHour||sellOverbought?'SELL':buy?'BUY':null,reason:sellHour?'1H-RSI kreuzt SMA 14 abwärts':sellOverbought?'1H-RSI über 70 und 15M-Abwärtskreuz':'1H-RSI kreuzt SMA 14 aufwärts',hourTime:hourCandles.at(-2).t,quarterTime:quarterCandles.at(-2).t};
+ const crossAt=(data,index,direction)=>{
+  if(index<1)return false;
+  const r=data.values,s=data.smoothed;
+  if(r[index]==null||s[index]==null||r[index-1]==null||s[index-1]==null)return false;
+  return direction==='up'?r[index-1]<=s[index-1]&&r[index]>s[index]:r[index-1]>=s[index-1]&&r[index]<s[index];
+ };
+ return {hour:h,quarter:m,hourClosed:hc,quarterClosed:qc,crossAt};
 }
 function executePaperSignal(signal,price){
  if(!signal||!signal.side||!Number.isFinite(price)||price<=0)return;
@@ -340,13 +340,38 @@ function executePaperSignal(signal,price){
 }
 function processPaperSignal(hourCandles,quarterCandles,price){
  if(activeCoin!=='SOL')return;
- const signal=paperSignal(hourCandles,quarterCandles);if(!signal)return;
- const key=signal.hourTime+'-'+signal.quarterTime;
- if(paper.lastSignalKey===null){paper.lastSignalKey=key;savePaper();$('paper-status').textContent='Aktiv · warte auf das nächste neue Signal';renderPaper(price);return}
- if(key===paper.lastSignalKey)return;
- paper.lastSignalKey=key;
- if(signal.side&&((signal.side==='BUY'&&!paper.position)||(signal.side==='SELL'&&paper.position)))executePaperSignal(signal,price);
- else{savePaper();renderPaper(price)}
+ const state=paperSignal(hourCandles,quarterCandles);if(!state)return;
+ const {hour,quarter,hourClosed,quarterClosed,crossAt}=state;
+ const lastHour=hourClosed.at(-1)?.t,lastQuarter=quarterClosed.at(-1)?.t;
+ if(!Number.isFinite(lastHour)||!Number.isFinite(lastQuarter))return;
+ // Beim ersten Start nur einen Ausgangspunkt setzen; danach jede neu abgeschlossene Kerze prüfen.
+ if(!Number.isFinite(paper.lastProcessedHourTime)||!Number.isFinite(paper.lastProcessedQuarterTime)){
+  paper.lastProcessedHourTime=lastHour;paper.lastProcessedQuarterTime=lastQuarter;
+  savePaper();$('paper-status').textContent='Aktiv · überwacht jede neu abgeschlossene 1H- und 15M-Kerze';renderPaper(price);return;
+ }
+ let signal=null;
+ const hourStart=hourClosed.findIndex(c=>c.t>paper.lastProcessedHourTime);
+ for(let i=Math.max(1,hourStart);i<hourClosed.length;i++){
+  const h=calculateCustomRsiSma(hourClosed.slice(0,i+1),10,14);
+  if(!h)continue;
+  const k=h.values.length-1;
+  if(crossAt(h,k,'down')){signal={side:'SELL',reason:'Auslöser 1 · RSI 1H kreuzt SMA 14 abwärts',time:hourClosed[i].t};break;}
+  if(crossAt(h,k,'up')){signal={side:'BUY',reason:'RSI 1H kreuzt SMA 14 aufwärts',time:hourClosed[i].t};break;}
+ }
+ // Auslöser 2: Jede seit dem letzten Lauf neu geschlossene 15M-Kerze prüfen,
+ // sofern der zuletzt abgeschlossene 1H-RSI über 70 liegt.
+ if(!signal&&hour.rsi>70){
+  const quarterStart=quarterClosed.findIndex(c=>c.t>paper.lastProcessedQuarterTime);
+  for(let i=Math.max(1,quarterStart);i<quarterClosed.length;i++){
+   const m=calculateCustomRsiSma(quarterClosed.slice(0,i+1),10,14);
+   if(m&&crossAt(m,m.values.length-1,'down')){signal={side:'SELL',reason:'Auslöser 2 · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts',time:quarterClosed[i].t};break;}
+  }
+ }
+ paper.lastProcessedHourTime=lastHour;paper.lastProcessedQuarterTime=lastQuarter;
+ if(signal&&((signal.side==='BUY'&&!paper.position)||(signal.side==='SELL'&&paper.position))){
+  signal.hourTime=lastHour;signal.quarterTime=lastQuarter;
+  executePaperSignal(signal,price);
+ }else{savePaper();renderPaper(price);}
 }
 function renderPaper(price=paperLastPrice){
  if(Number.isFinite(price)&&price>0)paperLastPrice=price;
