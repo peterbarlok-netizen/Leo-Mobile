@@ -29,6 +29,32 @@ function initTradingViewChart(){
  if(typeof ResizeObserver!=='undefined'&&stage){const chartResizeObserver=new ResizeObserver(()=>resizeChart());chartResizeObserver.observe(stage);host._leoChartResizeObserver=chartResizeObserver;}
  window.addEventListener('orientationchange',()=>requestAnimationFrame(resizeChart),{passive:true});
  requestAnimationFrame(resizeChart);
+ const priceTouch= document.createElement('div');
+ priceTouch.className='leo-price-scale-touch';
+ priceTouch.setAttribute('aria-label','Preisachse vertikal zoomen');
+ priceTouch.setAttribute('role','slider');
+ priceTouch.setAttribute('aria-orientation','vertical');
+ host.appendChild(priceTouch);
+ let priceGesture=null;
+ priceTouch.addEventListener('pointerdown',event=>{
+  if(event.pointerType!=='touch'||!tvChart)return;
+  const range=tvChart.priceScale('right').getVisibleRange();
+  if(!range)return;
+  event.preventDefault();
+  priceGesture={pointerId:event.pointerId,startY:event.clientY,from:range.from,to:range.to};
+  try{priceTouch.setPointerCapture(event.pointerId)}catch(e){}
+ });
+ priceTouch.addEventListener('pointermove',event=>{
+  if(!priceGesture||priceGesture.pointerId!==event.pointerId||!tvChart)return;
+  event.preventDefault();
+  const startSpan=priceGesture.to-priceGesture.from;
+  const span=Math.max(.0000001,startSpan*Math.exp((event.clientY-priceGesture.startY)*.012));
+  const center=(priceGesture.from+priceGesture.to)/2,half=span/2;
+  tvChart.priceScale('right').setVisibleRange({from:center-half,to:center+half});
+ });
+ const endPriceGesture=event=>{if(priceGesture&&priceGesture.pointerId===event.pointerId)priceGesture=null;};
+ priceTouch.addEventListener('pointerup',endPriceGesture);
+ priceTouch.addEventListener('pointercancel',endPriceGesture);
  $('price-chart').classList.add('tradingview-active');
 }
 function movingAverageSeries(candles,period){
@@ -51,6 +77,7 @@ function movingAverageSeries(candles,period){
 function draw(raw){
  if(!Array.isArray(raw)||raw.length<2)throw Error('Zu wenige Kursdaten für den Chart');
  chartData=candles(raw);
+ const savedScrollPosition=tvChart?tvChart.timeScale().scrollPosition():null;
  initTradingViewChart();
  if(!tvChart)throw Error('TradingView Chartbibliothek konnte nicht geladen werden');
  const data=chartData.map(c=>({time:Math.floor(c.t/1000),open:c.o,high:c.h,low:c.l,close:c.c,value:c.c}));
@@ -72,6 +99,7 @@ function draw(raw){
   tvSeries.setData(data.map(({time,open,high,low,close})=>({time,open,high,low,close})));
  }
  if(chartNeedsFit){tvChart.timeScale().fitContent();tvChart.priceScale('right').applyOptions({autoScale:true});chartNeedsFit=false;}
+ tvChart.priceScale('right').applyOptions({autoScale:false});
  $('chart-label').textContent=activeCoin+' / USDT · '+interval.toUpperCase().replace('1D','1T');
  const emaConfig=[['ema20',20,'#20e6cf'],['ema50',50,'#f4c65e'],['ema200',200,'#a98aff']];
  emaConfig.forEach(([key,period,color])=>{
@@ -90,6 +118,7 @@ function draw(raw){
    volumeSeries.setData(chartData.map(c=>({time:Math.floor(c.t/1000),value:c.v,color:c.c>=c.o?'rgba(40,224,176,.68)':'rgba(255,113,133,.68)'})));
   }catch(error){volumeSeries=null;console.warn('Volume konnte nicht geladen werden',error);}
  }
+ if(savedScrollPosition!==null&&!chartNeedsFit){tvChart.timeScale().scrollToPosition(savedScrollPosition,false);}
  }
 function calculateRsiSeries(candles,period=14){
  if(candles.length<=period)return [];
