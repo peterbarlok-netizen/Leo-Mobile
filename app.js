@@ -16,7 +16,7 @@ function initTradingViewChart(){
   timeScale:{visible:true,borderColor:'#24515a',timeVisible:true,secondsVisible:false,rightOffset:1,barSpacing:7,minBarSpacing:2},
   crosshair:{mode:L.CrosshairMode.Normal,vertLine:{color:'#20e6cf',width:1,style:2,labelBackgroundColor:'#0c5557'},horzLine:{color:'#20e6cf',width:1,style:2,labelBackgroundColor:'#0c5557'}},
   handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},
-  handleScale:{axisPressedMouseMove:false,mouseWheel:false,pinch:false},
+  handleScale:{axisPressedMouseMove:{time:true,price:true},mouseWheel:true,pinch:true},
   kineticScroll:{mouse:true,touch:true},
   localization:{locale:'de-DE',priceFormatter:price=>Number(price).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})}
  });
