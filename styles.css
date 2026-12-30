@@ -1904,3 +1904,7 @@ body{background:#02090e radial-gradient(ellipse at 50% 18%,#07333a 0,#03141d 44%
 .leo-chart-panel .chart-stage{touch-action:none!important}
 .leo-chart-panel #price-chart.price-chart{touch-action:none!important}
 .leo-chart-panel .leo-price-scale-touch{position:absolute;z-index:20;right:0;top:0;bottom:0;width:48px;touch-action:none;background:transparent;user-select:none;-webkit-user-select:none}
+
+/* v1.47 · SMA rows are informational only; >70 switches sell check to 15M */
+.strategy-check-result.informational{border:0;background:transparent;color:#91a9b0;padding:0}
+.strategy-check-result.triggered{color:#8ceee5;border:1px solid rgba(32,218,204,.55);background:rgba(0,100,100,.2)}
