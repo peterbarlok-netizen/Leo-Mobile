@@ -298,18 +298,16 @@ function drawRsi(candles){
 function renderAnalysis(hourCandles,quarterCandles){
  const h=calculateCustomRsiSma(hourCandles.slice(0,-1),10,14),m=calculateCustomRsiSma(quarterCandles.slice(0,-1),10,14);
  if(!h||!m)return;
- const hi=h.values.length-1,mi=m.values.length-1;
- const cross=(v,s,i,d)=>i>0&&v[i-1]!=null&&s[i-1]!=null&&(d==='up'?v[i-1]<=s[i-1]&&v[i]>s[i]:v[i-1]>=s[i-1]&&v[i]<s[i]);
- const buyCross=cross(h.values,h.smoothed,hi,'up'),sellHourCross=cross(h.values,h.smoothed,hi,'down'),sellQuarterCross=cross(m.values,m.smoothed,mi,'down');
- const sellOverbought=h.rsi>70&&sellQuarterCross,buySignal=buyCross,sellSignal=sellHourCross||sellOverbought;
- const status=$('strategy-signal-status'),next=$('strategy-next-signal');
- if(status){status.textContent=buySignal?'KAUFSIGNAL':sellSignal?'VERKAUFSSIGNAL':'';status.className='strategy-signal-status'+(buySignal?' buy':sellSignal?' sell':'');}
- if(next)next.textContent=buySignal?'Kaufsignal bestätigt · RSI 1H kreuzt SMA 14 aufwärts':sellSignal?(sellHourCross?'Verkauf bestätigt · RSI 1H kreuzt SMA 14 abwärts':'Verkauf bestätigt · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts'):'';
+ const buyGap=Math.abs(h.rsi-h.sma),sellHourGap=Math.abs(h.rsi-h.sma),sellQuarterGap=Math.abs(m.rsi-m.sma);
+ const buyOk=buyGap<=1.5,sellHourActive=h.rsi>70,sellHourOk=sellHourActive?sellQuarterGap<=1.5:sellHourGap<=1.5,sellQuarterOk=sellQuarterGap<=1.5;
  const value=n=>Number(n).toFixed(2).replace('.',',');
- const row=(id,actual,condition,ok)=>{const el=$(id);if(!el)return;el.querySelector('[data-value]').textContent=actual;el.querySelector('[data-condition]').textContent=condition;const s=el.querySelector('[data-result]');s.textContent=ok?'Erfüllt':'Nicht erfüllt';s.className='strategy-check-result '+(ok?'fulfilled':'unfulfilled');};
- row('check-buy-rsi',value(h.rsi),'—',true);row('check-buy-sma',value(h.sma),'—',true);row('check-buy-cross',buyCross?'Ja':'Nein','Aufwärtskreuz',buyCross);
- row('check-sell-threshold',value(h.rsi),'> 70',h.rsi>70);row('check-sell-sma1h',value(h.sma),'—',true);row('check-sell-cross1h',sellHourCross?'Ja':'Nein','Abwärtskreuz',sellHourCross);
- row('check-sell-rsi15',value(m.rsi),'—',true);row('check-sell-sma15',value(m.sma),'—',true);row('check-sell-cross15',sellQuarterCross?'Ja':'Nein','Abwärtskreuz',sellQuarterCross);
+ const row=(id,actual,condition,state)=>{const el=$(id);if(!el)return;el.querySelector('[data-value]').textContent=actual;el.querySelector('[data-condition]').textContent=condition;const s=el.querySelector('[data-result]');if(state===null){s.textContent='';s.className='strategy-check-result informational';}else if(state==='active'){s.textContent='15M aktiv';s.className='strategy-check-result triggered';}else{s.textContent=state?'Erfüllt':'Nicht erfüllt';s.className='strategy-check-result '+(state?'fulfilled':'unfulfilled');}};
+ row('check-buy-rsi',value(h.rsi),'Abstand ≤ 1,5',buyOk);
+ row('check-buy-sma',value(h.sma),'Referenzwert',null);
+ row('check-sell-threshold',value(h.rsi),sellHourActive?'> 70 · 15M-Prüfung':'Abstand ≤ 1,5',sellHourActive?'active':sellHourGap<=1.5);
+ row('check-sell-sma1h',value(h.sma),'Referenzwert',null);
+ row('check-sell-rsi15',value(m.rsi),'Abstand ≤ 1,5',sellQuarterOk);
+ row('check-sell-sma15',value(m.sma),'Referenzwert',null);
 }
 
 const coins={SOL:{name:'Solana',symbol:'SOLUSDT',logo:'./assets/LEO_SOL_Solana.png'},BTC:{name:'Bitcoin',symbol:'BTCUSDT',logo:'./assets/LEO_BTC_Bitcoin.png'},LINK:{name:'Chainlink',symbol:'LINKUSDT',logo:'./assets/LEO_LINK_Chainlink.png'},SUI:{name:'Sui',symbol:'SUIUSDT',logo:'./assets/LEO_SUI_Sui.png'}};
