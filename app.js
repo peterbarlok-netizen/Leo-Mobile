@@ -566,6 +566,24 @@ function renderPaper2(price=paper2LastPrice){
  $('paper2-position-detail').innerHTML=p?'<span>OFFENE POSITION · EINSTIEG '+euro(p.entryPrice)+' · '+(p.leverage||1)+'x HEBEL</span><b>'+p.quantity.toFixed(6).replace('.',',')+' SOL · Margin '+euro(p.margin??p.costBasis)+' · Positionswert '+euro(p.notional??(p.quantity*p.entryPrice))+'</b>':'<span>AKTUELLE POSITION</span><b>Keine offene Position · nächster Einsatz 500 € / 5x</b>';
  $('paper2-trades').innerHTML=paper2.trades.length?paper2.trades.slice(0,40).map(t=>'<div class="paper-trade"><div><b class="'+(t.side==='BUY'?'positive':'negative')+'">'+(t.side==='BUY'?'KAUF':'VERKAUF')+' · '+t.quantity.toFixed(6).replace('.',',')+' SOL</b><small>'+new Date(t.time).toLocaleString('de-DE')+' · '+t.reason+'</small></div><div><b>'+euro(t.price)+'</b><small>Gebühr '+euro(t.fee)+(t.pnl===null?'':' · P/L '+(t.pnl>=0?'+':'')+euro(t.pnl))+'</small></div></div>').join(''):'<p class="bt-status">Noch keine Trades. Depot 2 wartet auf ein neues bestätigtes Signal.</p>';
 }
+
+function downloadPaper2File(filename,mime,content){
+ const blob=new Blob([content],{type:mime}),url=URL.createObjectURL(blob),link=document.createElement('a');
+ link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function exportPaper2JSON(){
+ const payload={exportedAt:new Date().toISOString(),depot:'Depot 2',settings:{symbol:'SOL/USDT',interval:'5m',rsi:14,sma:14,emaBuyFilter:'EMA 20 > EMA 50',marginEUR:PAPER2_MARGIN,leverage:PAPER2_LEVERAGE,takerFeeRate:PAPER2_FEE,stopLossPriceMove:PAPER_STOP_LOSS,initialCapitalEUR:paper2.initial},summary:{cash:paper2.cash,realizedPnl:paper2.realized,openPosition:paper2.position},trades:paper2.trades};
+ downloadPaper2File('LEO-Depot-2-Tradehistorie-'+new Date().toISOString().slice(0,10)+'.json','application/json;charset=utf-8',JSON.stringify(payload,null,2));
+}
+function exportPaper2CSV(){
+ const fields=['side','time','price','quantity','fee','margin','notional','leverage','reason','pnl'];
+ const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const rows=[fields.join(';'),...paper2.trades.map(t=>fields.map(k=>quote(k==='time'&&t[k]?new Date(t[k]).toISOString():t[k])).join(';'))];
+ downloadPaper2File('LEO-Depot-2-Tradehistorie-'+new Date().toISOString().slice(0,10)+'.csv','text/csv;charset=utf-8','\uFEFF'+rows.join('\r\n'));
+}
+$('paper2-export-json')?.addEventListener('click',exportPaper2JSON);
+$('paper2-export-csv')?.addEventListener('click',exportPaper2CSV);
+
 async function reconcilePaper2History(){
  const btn=$('paper2-reconcile'),status=$('paper2-reconcile-status');if(btn.disabled)return;
  btn.disabled=true;btn.textContent='DATEN WERDEN GELADEN …';
