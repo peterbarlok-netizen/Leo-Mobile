@@ -457,7 +457,7 @@ async function reconcilePaperHistory(){
   // Repair stale keys created by earlier reconciliation runs that marked a
   // signal consumed even though no matching trade was ever recorded.
   paper.reconciledSignalKeys=paper.reconciledSignalKeys.filter(key=>{
-   const match=/^(H1|M15):(\\d+)$/.exec(key);if(!match)return true;
+   const match=/^(H1|M15):(\d+)$/.exec(key);if(!match)return true;
    const time=Number(match[2]),side=match[1]==='H1'?'': 'SELL';
    if(time<=lastTradeTime)return true;
    const executed=paper.trades.some(t=>Number(t.time)===time&&(side===''||t.side===side));
