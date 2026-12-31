@@ -600,7 +600,7 @@ function paper2RiskBacktest(cs,config,ind){
   if(!position&&crossUp&&ind.ema20[i]!=null&&ind.ema50[i]!=null&&ind.ema20[i]>ind.ema50[i]){
    const trendOk=config.kind!=="trend"||(ind.ema50[i]!=null&&ind.ema200[i]!=null&&ind.ema50[i]>ind.ema200[i]);
    if(trendOk){
-    const entry=c.c,entryFee=notional*feeRate,stop=config.kind==="fixed"?entry*(1-config.stop):config.kind==="atr"&&ind.atr[i]!=null?entry-ind.atr[i]*config.mult:null;
+    const entry=c.c,entryFee=notional*feeRate,stop=(config.kind==="fixed"||config.kind==="trend")?entry*(1-config.stop):config.kind==="atr"&&ind.atr[i]!=null?entry-ind.atr[i]*config.mult:null;
     position={entry,qty: notional/entry,entryFee,stop,highWater:c.h,activated:false};fees+=entryFee;
    }
   }
@@ -617,11 +617,11 @@ function paper2RiskBacktest(cs,config,ind){
 }
 function runPaper2RiskComparison(cs){
  const ind=paper2RiskIndicators(cs),configs=[
-  {kind:"baseline",category:"Referenz",name:"Unverändert · RSI-Ausgang"},
-  ...[.005,.01,.015,.02].map(v=>({kind:"fixed",category:"A · Fester Stop",name:"Stop "+(v*100).toLocaleString("de-DE")+" %",stop:v})),
+  {kind:"fixed",category:"Referenz",name:"Aktuell · RSI + Notfall-Stop 2 %",stop:.02},
+  ...[.005,.01,.015,.025].map(v=>({kind:"fixed",category:"A · Fester Stop",name:"Stop "+(v*100).toLocaleString("de-DE")+" %",stop:v})),
   ...[1,1.5,2,2.5].map(v=>({kind:"atr",category:"B · ATR-Stop",name:v.toLocaleString("de-DE")+" × ATR(14)",mult:v})),
   ...[.01,.02,.03].map(v=>({kind:"trailing",category:"C · Trailing Stop",name:"Aktivierung +"+(v*100).toLocaleString("de-DE")+" % · Abstand 1,5 %",activation:v,distance:.015})),
-  {kind:"trend",category:"D · Trendfilter",name:"Zusatzfilter EMA 50 > EMA 200"}
+  {kind:"trend",category:"D · Trendfilter",name:"Zusatzfilter EMA 50 > EMA 200 · Notfall-Stop 2 %",stop:.02}
  ];
  return configs.map(c=>paper2RiskBacktest(cs,c,ind));
 }
