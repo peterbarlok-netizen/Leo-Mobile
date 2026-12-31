@@ -502,12 +502,25 @@ renderPaper();
  $('paper-status').textContent='Historischer Kauf nachgetragen · 29.12.2026 · 59,16 USDT';
 })();
  
+async function ensureChartLibrary(){
+ if(window.LightweightCharts)return true;
+ if(window._leoChartLibraryPromise)return window._leoChartLibraryPromise;
+ window._leoChartLibraryPromise=new Promise(resolve=>{
+  const script=document.createElement('script');
+  script.src='https://cdn.jsdelivr.net/npm/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.js';
+  script.onload=()=>resolve(!!window.LightweightCharts);
+  script.onerror=()=>resolve(false);
+  document.head.appendChild(script);
+ });
+ return window._leoChartLibraryPromise;
+}
 let refreshInFlight=false;
 async function refresh(){
  if(refreshInFlight)return;
  refreshInFlight=true;
  const meta=coins[activeCoin];
  try{
+  if(!await ensureChartLibrary())throw Error('TradingView Chartbibliothek konnte über beide CDNs nicht geladen werden');
   let [ticker,raw,hourRaw,quarterRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300')]);
   $('sol-price').textContent=fmt(+ticker.lastPrice);
   const dailyChange=+ticker.priceChangePercent;
