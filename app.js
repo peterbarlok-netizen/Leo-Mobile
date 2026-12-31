@@ -587,7 +587,7 @@ $('paper2-export-csv')?.addEventListener('click',exportPaper2CSV);
 
 /* Depot 2 · isolated parallel risk-management comparison.
    Identical 5M SOL/USDT entries, €500 margin, 5x leverage,
-   €2,500 notional and 0.10% fees per side. Does not touch live Depot 2 state. */
+   €2,500 notional and 0.045% fees per side. Does not touch live Depot 2 state. */
 const PAPER2_RISK_MARGIN=500,PAPER2_RISK_LEVERAGE=5,PAPER2_RISK_NOTIONAL=PAPER2_RISK_MARGIN*PAPER2_RISK_LEVERAGE;
 function paper2RiskIndicators(cs){
  const r=calculateCustomRsiSma(cs,14,14),n=cs.length,emaSeries=(period)=>{
@@ -600,7 +600,7 @@ function paper2RiskIndicators(cs){
  return {rsi:r?.values||[],sma:r?.smoothed||[],ema20:emaSeries(20),ema50:emaSeries(50),ema200:emaSeries(200),atr:atrSeries};
 }
 function paper2RiskBacktest(cs,config,ind){
- const feeRate=.001,notional=PAPER2_RISK_NOTIONAL;
+ const feeRate=.00045,notional=PAPER2_RISK_NOTIONAL;
  let position=null,realized=0,peak=PAPER2_RISK_MARGIN,maxDd=0,trades=0,wins=0,losses=0,grossWins=0,grossLosses=0,fees=0;
  const equityAt=(price)=>PAPER2_RISK_MARGIN+realized+(position?position.qty*(price-position.entry)-position.entryFee-position.qty*price*feeRate:0);
  for(let i=201;i<cs.length;i++){
@@ -653,7 +653,7 @@ function renderPaper2RiskResults(results,days,barCount){
  const sorted=[...results].sort((a,b)=>b.net-a.net),best=sorted[0];
  const money=v=>(v<0?"−":"+")+euro(Math.abs(v));
  host.innerHTML='<div class="risk-result-summary"><b>Beste Variante: '+best.category+' · '+best.name+'</b><strong class="'+(best.net>=0?'positive':'negative')+'">'+money(best.net)+'</strong><small>Netto nach Gebühren · '+best.returnPct.toFixed(2).replace('.',',')+' % auf 500 € Margin</small></div>'+
- '<div class="risk-result-meta">'+days+' Tage · '+barCount.toLocaleString('de-DE')+' abgeschlossene 5M-Kerzen · 2.500 € Positionsvolumen · 5× Hebel · 0,10 % je Order</div>'+
+ '<div class="risk-result-meta">'+days+' Tage · '+barCount.toLocaleString('de-DE')+' abgeschlossene 5M-Kerzen · 2.500 € Positionsvolumen · 5× Hebel · 0,045 % je Order</div>'+
  '<div class="risk-table-wrap"><table class="risk-table"><thead><tr><th>Variante</th><th>Netto</th><th>Trades</th><th>Treffer</th><th>Max. DD</th><th>Gebühren</th><th>PF</th></tr></thead><tbody>'+
  sorted.map(x=>'<tr><td><b>'+x.category+'</b><small>'+x.name+'</small></td><td class="'+(x.net>=0?'positive':'negative')+'">'+money(x.net)+'</td><td>'+x.trades+'</td><td>'+x.winRate.toFixed(1).replace('.',',')+' %</td><td>'+x.maxDd.toFixed(2).replace('.',',')+' %</td><td>'+euro(x.fees)+'</td><td>'+(Number.isFinite(x.profitFactor)?x.profitFactor.toFixed(2).replace('.',','):'∞')+'</td></tr>').join('')+
  '</tbody></table></div><p class="risk-result-note">Alle Varianten verwenden dieselben RSI-14/SMA-14- und EMA-20/50-Einstiegssignale. Die Referenz bildet den bestehenden 2-%-Notfall-Stop ab. Stop-Ausführung: Stop-Preis, bei Kurslücken konservativ zum Kerzen-Open. Trailing-Stop-Änderungen gelten erst ab der nächsten Kerze, damit keine unbekannte Intrakerzen-Reihenfolge angenommen wird. Offene Positionen werden am Ende zum letzten Schlusskurs bewertet und geschlossen.</p>';
