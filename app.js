@@ -638,7 +638,7 @@ function paper2RiskBacktest(cs,config,ind){
  const net=realized,profitFactor=grossLosses?grossWins/grossLosses:(grossWins?Infinity:0);
  return {name:config.name,category:config.category,net,returnPct:net/PAPER2_RISK_MARGIN*100,trades,wins,losses,winRate:trades?wins/trades*100:0,maxDd,fees,profitFactor};
 }
-function runPaper2RiskComparison(cs){
+function buildPaper2RiskResults(cs){
  const ind=paper2RiskIndicators(cs),configs=[
   {kind:"fixed",category:"Referenz",name:"Aktuell · RSI + Notfall-Stop 2 %",stop:.02},
   ...[.005,.01,.015,.025].map(v=>({kind:"fixed",category:"A · Fester Stop",name:"Stop "+(v*100).toLocaleString("de-DE")+" %",stop:v})),
@@ -664,7 +664,7 @@ async function runPaper2RiskComparison(){
  try{
   const days=Number($('paper2-risk-days').value||7),raw=await fetchKlinesRange('SOLUSDT','5m',days),cs=candles(raw).filter(c=>c.t+300000<=Date.now());
   if(cs.length<250)throw Error('Zu wenige abgeschlossene 5M-Kerzen für einen aussagekräftigen Vergleich.');
-  const results=runPaper2RiskComparison(cs);renderPaper2RiskResults(results,days,cs.length);
+  const results=buildPaper2RiskResults(cs);renderPaper2RiskResults(results,days,cs.length);
   status.textContent='Vergleich abgeschlossen · '+results.length+' Varianten · Depot 2 und dessen Trade-Historie wurden nicht verändert.';
  }catch(error){status.textContent='Vergleich fehlgeschlagen: '+error.message;console.error('Depot 2 risk comparison',error);}
  finally{btn.disabled=false;btn.textContent='VIER RISIKO-METHODEN PARALLEL TESTEN';}
