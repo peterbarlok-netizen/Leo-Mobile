@@ -453,28 +453,41 @@ async function reconcilePaperHistory(){
   const events=buildBackfillSignals(hRaw,qRaw);
   if(!Array.isArray(paper.reconciledSignalKeys))paper.reconciledSignalKeys=[];
   const lastTradeTime=paper.trades.reduce((v,t)=>Math.max(v,Number(t.time)||0),0);
-  let added=0,skipped=0;
+  let added=0,skipped=0,alreadyRecorded=0,withoutPosition=0,oldSignals=0;
+  // Repair stale keys created by earlier reconciliation runs that marked a
+  // signal consumed even though no matching trade was ever recorded.
+  paper.reconciledSignalKeys=paper.reconciledSignalKeys.filter(key=>{
+   const match=/^(H1|M15):(\\d+)$/.exec(key);if(!match)return true;
+   const time=Number(match[2]),side=match[1]==='H1'?'': 'SELL';
+   if(time<=lastTradeTime)return true;
+   const executed=paper.trades.some(t=>Number(t.time)===time&&(side===''||t.side===side));
+   return executed;
+  });
   for(const signal of events){
    if(signal.kind==='STOP_CHECK'){
-    if(paper.position){
-     const stopPrice=paper.position.entryPrice*(1-PAPER_STOP_LOSS);
-     if(signal.candleLow<=stopPrice&&signal.time>lastTradeTime){
-      executePaperSignal({side:'SELL',reason:'Auslöser 3 · Notfall-Stop-Loss −2,00 %'},stopPrice,signal.time);added++;
-     }
+    if(paper.position&&signal.candleLow<=paper.position.entryPrice*(1-PAPER_STOP_LOSS)&&signal.time>lastTradeTime){
+     const ok=executePaperSignal({side:'SELL',reason:'Auslöser 3 · Notfall-Stop-Loss −2,00 %'},Math.min(signal.candleLow,paper.position.entryPrice*(1-PAPER_STOP_LOSS)),signal.time);
+     if(ok!==false)added++;
     }
     continue;
    }
-   if(paper.reconciledSignalKeys.includes(signal.key)){skipped++;continue;}
-   if(signal.time<=lastTradeTime){paper.reconciledSignalKeys.push(signal.key);skipped++;continue;}
-   paper.reconciledSignalKeys.push(signal.key);
-   if(signal.side==='BUY'&&!paper.position&&paper.cash>0){executePaperSignal(signal,signal.price,signal.time);added++;}
-   else if(signal.side==='SELL'&&paper.position){executePaperSignal(signal,signal.price,signal.time);added++;}
-   else skipped++;
+   if(signal.time<=lastTradeTime){oldSignals++;continue;}
+   if(paper.reconciledSignalKeys.includes(signal.key)){alreadyRecorded++;continue;}
+   if(signal.side==='BUY'&&!paper.position&&paper.cash>0){
+    executePaperSignal(signal,signal.price,signal.time);paper.reconciledSignalKeys.push(signal.key);added++;
+   }else if(signal.side==='SELL'&&paper.position){
+    executePaperSignal(signal,signal.price,signal.time);paper.reconciledSignalKeys.push(signal.key);added++;
+   }else if(signal.side==='SELL'&&!paper.position){
+    // Do not permanently consume a sell signal without an open position.
+    withoutPosition++; 
+   }else{
+    paper.reconciledSignalKeys.push(signal.key);skipped++;
+   }
   }
   paper.lastProcessedHourTime=Math.max(Number(paper.lastProcessedHourTime)||0,...candles(hRaw).map(c=>c.t));
   paper.lastProcessedQuarterTime=Math.max(Number(paper.lastProcessedQuarterTime)||0,...candles(qRaw).map(c=>c.t));
   paper.lastReconciledAt=Date.now();savePaper();renderPaper(paperLastPrice);
-  status.textContent='Abgleich abgeschlossen: '+added+' Trades nachgetragen, '+skipped+' Signale übersprungen. Geprüft: '+events.length+' Signale · '+days+' Tage.';
+  status.textContent='Abgleich: '+added+' Trades nachgetragen · '+alreadyRecorded+' bereits verbucht · '+oldSignals+' vor letztem Trade · '+withoutPosition+' Verkaufssignale ohne offene Position · '+skipped+' sonstige übersprungen. Geprüft: '+events.length+' Signale · '+days+' Tage.';
   $('paper-status').textContent='Historischer Abgleich abgeschlossen · '+added+' Trades nachgetragen';
  }catch(error){status.textContent='Abgleich fehlgeschlagen: '+error.message;console.error('Paper history reconciliation',error);}
  finally{btn.disabled=false;btn.textContent='FEHLENDE TRADES NACHHOLEN';}
