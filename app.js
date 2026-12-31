@@ -599,7 +599,7 @@ function paper2RiskIndicators(cs){
  for(let i=1;i<n;i++){const c=cs[i],p=cs[i-1],v=Math.max(c.h-c.l,Math.abs(c.h-p.c),Math.abs(c.l-p.c));tr[i]=v;sum+=v;if(i>14)sum-=tr[i-14]||0;if(i>=14)atrSeries[i]=sum/14;}
  return {rsi:r?.values||[],sma:r?.smoothed||[],ema20:emaSeries(20),ema50:emaSeries(50),ema200:emaSeries(200),atr:atrSeries};
 }
-function paper2RiskBacktest(cs,config,ind){
+function paper2RiskBacktest5m(cs,config,ind){
  const feeRate=.00045,notional=PAPER2_RISK_NOTIONAL;
  let position=null,realized=0,peak=PAPER2_RISK_MARGIN,maxDd=0,trades=0,wins=0,losses=0,grossWins=0,grossLosses=0,fees=0;
  const equityAt=(price)=>PAPER2_RISK_MARGIN+realized+(position?position.qty*(price-position.entry)-position.entryFee-position.qty*price*feeRate:0);
@@ -646,28 +646,82 @@ function buildPaper2RiskResults(cs){
   ...[.01,.02,.03].map(v=>({kind:"trailing",category:"C · Trailing Stop",name:"Aktivierung +"+(v*100).toLocaleString("de-DE")+" % · Abstand 1,5 %",activation:v,distance:.015})),
   {kind:"trend",category:"D · Trendfilter",name:"Zusatzfilter EMA 50 > EMA 200 · Notfall-Stop 2 %",stop:.02}
  ];
- return configs.map(c=>paper2RiskBacktest(cs,c,ind));
+ return configs.map(c=>paper2RiskBacktest5m(cs,c,ind));
 }
-function renderPaper2RiskResults(results,days,barCount){
+
+/* 1M execution replay: 5M bars still determine signals; 1M OHLC only refines stop fills. */
+function paper2RiskBacktest1m(cs,minuteMap,config,ind){
+ const feeRate=.00045,notional=PAPER2_RISK_NOTIONAL;
+ let position=null,realized=0,peak=PAPER2_RISK_MARGIN,maxDd=0,trades=0,wins=0,losses=0,grossWins=0,grossLosses=0,fees=0;
+ const record=(fill)=>{const exitFee=position.qty*fill*feeRate,pnl=position.qty*(fill-position.entry)-position.entryFee-exitFee;realized+=pnl;fees+=position.entryFee+exitFee;trades++;if(pnl>0){wins++;grossWins+=pnl}else{losses++;grossLosses+=-pnl;}position=null;};
+ const equityAt=(price)=>PAPER2_RISK_MARGIN+realized+(position?position.qty*(price-position.entry)-position.entryFee-position.qty*price*feeRate:0);
+ for(let i=201;i<cs.length;i++){
+  const c=cs[i],prevR=ind.rsi[i-1],prevS=ind.sma[i-1],r=ind.rsi[i],s=ind.sma[i];
+  const crossUp=prevR!=null&&prevS!=null&&r!=null&&s!=null&&prevR<=prevS&&r>s;
+  const crossDown=prevR!=null&&prevS!=null&&r!=null&&s!=null&&prevR>=prevS&&r<s;
+  if(position){
+   for(let k=0;k<5&&position;k++){
+    const m=minuteMap.get(c.t+k*60000);
+    if(!m)throw Error('Fehlende 1M-Kerze bei '+new Date(c.t+k*60000).toISOString());
+    const stop=position.kind==="trailing"&&position.activated?Math.max(position.entry,position.highWater*(1-position.distance)):position.stop;
+    if(stop!=null&&m.l<=stop){record(m.o<stop?m.o:stop);break;}
+    if(position.kind==="trailing"){
+     position.highWater=Math.max(position.highWater,m.h);
+     if(!position.activated&&position.highWater>=position.entry*(1+position.activation))position.activated=true;
+    }
+   }
+   if(position&&crossDown)record(c.c);
+  }
+  if(!position&&crossUp&&ind.ema20[i]!=null&&ind.ema50[i]!=null&&ind.ema20[i]>ind.ema50[i]){
+   const trendOk=config.kind!=="trend"||(ind.ema50[i]!=null&&ind.ema200[i]!=null&&ind.ema50[i]>ind.ema200[i]);
+   if(trendOk){
+    const entry=c.c,entryFee=notional*feeRate,stop=(config.kind==="fixed"||config.kind==="trend")?entry*(1-config.stop):config.kind==="atr"&&ind.atr[i]!=null?entry-ind.atr[i]*config.mult:null;
+    position={entry,qty:notional/entry,entryFee,stop,highWater:entry,kind:config.kind,activation:config.activation||0,distance:config.distance||0,activated:false};fees+=entryFee;
+   }
+  }
+  const eq=equityAt(c.c);peak=Math.max(peak,eq);if(peak>0)maxDd=Math.max(maxDd,(peak-eq)/peak*100);
+ }
+ if(position){const last=cs[cs.length-1];record(last.c);}
+ const profitFactor=grossLosses?grossWins/grossLosses:(grossWins?Infinity:0);
+ return {name:config.name,category:config.category,net:realized,returnPct:realized/PAPER2_RISK_MARGIN*100,trades,wins,losses,winRate:trades?wins/trades*100:0,maxDd,fees,profitFactor};
+}
+function buildPaper2RiskResults1m(cs,minuteRaw){
+ const ind=paper2RiskIndicators(cs),minuteCandles=candles(minuteRaw),minuteMap=new Map(minuteCandles.map(c=>[c.t,c]));
+ for(let i=201;i<cs.length;i++)for(let k=0;k<5;k++)if(!minuteMap.has(cs[i].t+k*60000))throw Error('1M-Datenlücke: '+new Date(cs[i].t+k*60000).toLocaleString('de-DE')+'. Bitte Zeitraum erneut laden.');
+ const configs=[
+  {kind:"fixed",category:"Referenz",name:"Aktuell · RSI + Notfall-Stop 2 %",stop:.02},
+  ...[.005,.01,.015,.025].map(v=>({kind:"fixed",category:"A · Fester Stop",name:"Stop "+(v*100).toLocaleString("de-DE")+" %",stop:v})),
+  ...[1,1.5,2,2.5].map(v=>({kind:"atr",category:"B · ATR-Stop",name:v.toLocaleString("de-DE")+" × ATR(14)",mult:v})),
+  ...[.01,.02,.03].map(v=>({kind:"trailing",category:"C · Trailing Stop",name:"Aktivierung +"+(v*100).toLocaleString("de-DE")+" % · Abstand 1,5 %",activation:v,distance:.015})),
+  {kind:"trend",category:"D · Trendfilter",name:"Zusatzfilter EMA 50 > EMA 200 · Notfall-Stop 2 %",stop:.02}
+ ];
+ return configs.map(c=>paper2RiskBacktest1m(cs,minuteMap,c,ind));
+}
+
+
+function renderPaper2RiskResults(results5m,results1m,days,barCount,minuteCount){
  const host=$('paper2-risk-results');if(!host)return;
- const sorted=[...results].sort((a,b)=>b.net-a.net),best=sorted[0];
  const money=v=>(v<0?"−":"+")+euro(Math.abs(v));
- host.innerHTML='<div class="risk-result-summary"><b>Beste Variante: '+best.category+' · '+best.name+'</b><strong class="'+(best.net>=0?'positive':'negative')+'">'+money(best.net)+'</strong><small>Netto nach Gebühren · '+best.returnPct.toFixed(2).replace('.',',')+' % auf 500 € Margin</small></div>'+
- '<div class="risk-result-meta">'+days+' Tage · '+barCount.toLocaleString('de-DE')+' abgeschlossene 5M-Kerzen · 2.500 € Positionsvolumen · 5× Hebel · 0,045 % je Order</div>'+
- '<div class="risk-table-wrap"><table class="risk-table"><thead><tr><th>Variante</th><th>Netto</th><th>Trades</th><th>Treffer</th><th>Max. DD</th><th>Gebühren</th><th>PF</th></tr></thead><tbody>'+
- sorted.map(x=>'<tr><td><b>'+x.category+'</b><small>'+x.name+'</small></td><td class="'+(x.net>=0?'positive':'negative')+'">'+money(x.net)+'</td><td>'+x.trades+'</td><td>'+x.winRate.toFixed(1).replace('.',',')+' %</td><td>'+x.maxDd.toFixed(2).replace('.',',')+' %</td><td>'+euro(x.fees)+'</td><td>'+(Number.isFinite(x.profitFactor)?x.profitFactor.toFixed(2).replace('.',','):'∞')+'</td></tr>').join('')+
- '</tbody></table></div><p class="risk-result-note">Alle Varianten verwenden dieselben RSI-14/SMA-14- und EMA-20/50-Einstiegssignale. Die Referenz bildet den bestehenden 2-%-Notfall-Stop ab. Stop-Ausführung: Stop-Preis, bei Kurslücken konservativ zum Kerzen-Open. Trailing-Stop-Änderungen gelten erst ab der nächsten Kerze, damit keine unbekannte Intrakerzen-Reihenfolge angenommen wird. Offene Positionen werden am Ende zum letzten Schlusskurs bewertet und geschlossen.</p>';
+ const table=(results,label)=>{const sorted=[...results].sort((a,b)=>b.net-a.net),best=sorted[0];return '<div class="risk-result-summary"><b>'+label+' · Beste: '+best.category+' · '+best.name+'</b><strong class="'+(best.net>=0?'positive':'negative')+'">'+money(best.net)+'</strong><small>Netto nach Gebühren · '+best.returnPct.toFixed(2).replace('.',',')+' % auf 500 € Margin</small></div><div class="risk-table-wrap"><table class="risk-table"><thead><tr><th>Variante</th><th>Netto</th><th>Trades</th><th>Treffer</th><th>Max. DD</th><th>Gebühren</th><th>PF</th></tr></thead><tbody>'+sorted.map(x=>'<tr><td><b>'+x.category+'</b><small>'+x.name+'</small></td><td class="'+(x.net>=0?'positive':'negative')+'">'+money(x.net)+'</td><td>'+x.trades+'</td><td>'+x.winRate.toFixed(1).replace('.',',')+' %</td><td>'+x.maxDd.toFixed(2).replace('.',',')+' %</td><td>'+euro(x.fees)+'</td><td>'+(Number.isFinite(x.profitFactor)?x.profitFactor.toFixed(2).replace('.',','):'∞')+'</td></tr>').join('')+'</tbody></table></div>';};
+ host.innerHTML='<div class="risk-result-meta">'+days+' Tage · '+barCount.toLocaleString('de-DE')+' abgeschlossene 5M-Kerzen · '+minuteCount.toLocaleString('de-DE')+' abgeschlossene 1M-Kerzen · 2.500 € Positionsvolumen · 5× Hebel · 0,045 % je Order</div>'+table(results5m,'Bisherige Simulation · 5M-Ausführung')+table(results1m,'Neue Simulation · 1M-Ausführung')+'<p class="risk-result-note">Beide Tabellen verwenden identische 5M-Einstiegssignale, Parameter und Gebühren. Nur die Stop-Ausführung unterscheidet sich: oben anhand 5M-OHLC, unten anhand der fünf zugehörigen 1M-Kerzen. Bei Kurslücken wird konservativ zum 1M-Open ausgeführt. Ein in einer 1M-Kerze aktivierter Trailing Stop greift frühestens ab der nächsten 1M-Kerze, da die Reihenfolge von Hoch und Tief innerhalb der Minute unbekannt bleibt.</p>';
 }
+
 async function runPaper2RiskComparison(){
  const btn=$('paper2-risk-run'),status=$('paper2-risk-status');if(btn.disabled)return;
- btn.disabled=true;btn.textContent='VERGLEICH LÄUFT …';status.textContent='Lade historische SOL/USDT-5M-Kerzen …';
+ btn.disabled=true;btn.textContent='VERGLEICH LÄUFT …';
  try{
-  const days=Number($('paper2-risk-days').value||7),raw=await fetchKlinesRange('SOLUSDT','5m',days),cs=candles(raw).filter(c=>c.t+300000<=Date.now());
+  const days=Number($('paper2-risk-days').value||7);status.textContent='Lade historische SOL/USDT-5M-Kerzen …';
+  const raw5=await fetchKlinesRange('SOLUSDT','5m',days),cs=candles(raw5).filter(c=>c.t+300000<=Date.now());
   if(cs.length<250)throw Error('Zu wenige abgeschlossene 5M-Kerzen für einen aussagekräftigen Vergleich.');
-  const results=buildPaper2RiskResults(cs);renderPaper2RiskResults(results,days,cs.length);
-  status.textContent='Vergleich abgeschlossen · '+results.length+' Varianten · Depot 2 und dessen Trade-Historie wurden nicht verändert.';
+  status.textContent='Lade zugehörige SOL/USDT-1M-Kerzen …';
+  const raw1=await fetchKlinesRange('SOLUSDT','1m',days),minutes=raw1.filter(x=>Number(x[0])+60000<=Date.now());
+  if(minutes.length<cs.length*4)throw Error('Zu wenige 1M-Kerzen erhalten. Bitte Zeitraum verkürzen oder erneut versuchen.');
+  status.textContent='Berechne alte 5M- und neue 1M-Ausführung …';
+  const results5=buildPaper2RiskResults(cs),results1=buildPaper2RiskResults1m(cs,minutes);
+  renderPaper2RiskResults(results5,results1,days,cs.length,minutes.length);
+  status.textContent='Vergleich abgeschlossen · 5M gegen 1M · '+results1.length+' Varianten je Ausführung · Depot 2 und Trade-Historie unverändert.';
  }catch(error){status.textContent='Vergleich fehlgeschlagen: '+error.message;console.error('Depot 2 risk comparison',error);}
- finally{btn.disabled=false;btn.textContent='VIER RISIKO-METHODEN PARALLEL TESTEN';}
+ finally{btn.disabled=false;btn.textContent='5M- UND 1M-AUSFÜHRUNG VERGLEICHEN';}
 }
 $('paper2-risk-run').addEventListener('click',runPaper2RiskComparison);
 
