@@ -356,7 +356,22 @@ function processPaperSignal(hourCandles,quarterCandles,price){
  if(!Number.isFinite(lastHour)||!Number.isFinite(lastQuarter))return;
  // Beim ersten Start nur einen Ausgangspunkt setzen; danach jede neu abgeschlossene Kerze prüfen.
  if(!Number.isFinite(paper.lastProcessedHourTime)||!Number.isFinite(paper.lastProcessedQuarterTime)){
-  paper.lastProcessedHourTime=lastHour;paper.lastProcessedQuarterTime=lastQuarter;
+ 
+ // Fallback aligned with the Leo clock: if the latest CLOSED 15M candle is a
+ // downward RSI/SMA cross while the latest CLOSED 1H RSI is >70, do not lose
+ // that signal merely because the ordinary polling cursor was advanced earlier.
+ if(!signal&&hour.rsi>70&&quarterClosed.length>=2){
+  const latestQuarter=calculateCustomRsiSma(quarterClosed,10,14);
+  const latestIndex=latestQuarter?latestQuarter.values.length-1:-1;
+  const latestQuarterTime=quarterClosed.at(-1)?.t;
+  if(latestQuarter&&crossAt(latestQuarter,latestIndex,'down')&&
+     Number.isFinite(latestQuarterTime)&&latestQuarterTime>(paper.lastProcessedSell15mTime||0)){
+   signal={side:'SELL',reason:'Auslöser 2 · RSI 1H > 70 und letzter abgeschlossener RSI 15M kreuzt SMA 14 abwärts',time:latestQuarterTime};
+   paper.lastProcessedSell15mTime=latestQuarterTime;
+  }
+ }
+
+ paper.lastProcessedHourTime=lastHour;paper.lastProcessedQuarterTime=lastQuarter;
   savePaper();$('paper-status').textContent='Aktiv · überwacht jede neu abgeschlossene 1H- und 15M-Kerze';renderPaper(price);return;
  }
  let signal=null;
