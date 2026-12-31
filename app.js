@@ -472,49 +472,80 @@ function loadPaper2(){
  return {version:1,initial:PAPER2_START,cash:PAPER2_START,position:null,trades:[],realized:0,lastProcessedTime:null,reconciledSignalKeys:[],startedAt:Date.now()};
 }
 let paper2=loadPaper2(),paper2LastPrice=0;
-function savePaper2(){try{localStorage.setItem(PAPER2_KEY,JSON.stringify(paper2))}catch(e){console.error('Depot 2 konnte nicht gespeichert werden',e);$('paper2-status').textContent='Speicherfehler – Browser-Speicher prüfen.'}}
+function savePaper2(){try{localStorage.setItem(PAPER2_KEY,JSON.stringify(paper2))}catch(e){console.error('Depot 2 konnte nicht gespeichert werden',e);const el=$('paper2-status');if(el)el.textContent='Speicherfehler – Browser-Speicher prüfen.'}}
 function paper2Execute(signal,price,time=Date.now()){
- if(!signal||!Number.isFinite(price)||price<=0)return;
+ if(!signal||!Number.isFinite(price)||price<=0)return false;
  if(signal.side==='BUY'&&!paper2.position&&paper2.cash>0){
   const cashSpent=paper2.cash,fee=cashSpent*PAPER_FEE,quantity=(cashSpent-fee)/price;
   paper2.position={quantity,entryPrice:price,costBasis:cashSpent,entryTime:time};paper2.cash=0;
   paper2.trades.unshift({side:'BUY',time,price,quantity,fee,reason:signal.reason,pnl:null});
-  $('paper2-status').textContent='SOL gekauft · gesamtes Guthaben investiert';
- }else if(signal.side==='SELL'&&paper2.position){
+  const el=$('paper2-status');if(el)el.textContent='SOL gekauft · gesamtes Guthaben investiert';
+  savePaper2();renderPaper2(price);return true;
+ }
+ if(signal.side==='SELL'&&paper2.position){
   const pos=paper2.position,gross=pos.quantity*price,fee=gross*PAPER_FEE,net=gross-fee,pnl=net-pos.costBasis;
   paper2.cash=net;paper2.realized+=pnl;paper2.position=null;
   paper2.trades.unshift({side:'SELL',time,price,quantity:pos.quantity,fee,reason:signal.reason,pnl});
-  $('paper2-status').textContent='SOL vollständig verkauft · '+(pnl>=0?'Gewinn ':'Verlust ')+euro(pnl);
- }else $('paper2-status').textContent=paper2.position?'Position halten · kein Verkaufssignal':'Keine Position · warte auf Kaufsignal';
- savePaper2();renderPaper2(price);
+  const el=$('paper2-status');if(el)el.textContent='SOL vollständig verkauft · '+(pnl>=0?'Gewinn ':'Verlust ')+euro(pnl);
+  savePaper2();renderPaper2(price);return true;
+ }
+ return false;
+}
+function paper2SignalAt(closed,index){
+ const sample=closed.slice(0,index+1);
+ if(sample.length<50)return null;
+ const calc=calculateCustomRsiSma(sample,14,14);
+ if(!calc)return null;
+ const k=calc.values.length-1;
+ if(k<1||calc.values[k]==null||calc.smoothed[k]==null||calc.values[k-1]==null||calc.smoothed[k-1]==null)return null;
+ const up=calc.values[k-1]<=calc.smoothed[k-1]&&calc.values[k]>calc.smoothed[k];
+ const down=calc.values[k-1]>=calc.smoothed[k-1]&&calc.values[k]<calc.smoothed[k];
+ if(down)return {side:'SELL',reason:'RSI 14 kreuzt SMA 14 abwärts'};
+ if(up){
+  const closes=sample.map(c=>c.c),ema20=ema(closes,20),ema50=ema(closes,50);
+  if(ema20!==null&&ema50!==null&&ema20>ema50)return {side:'BUY',reason:'RSI 14 kreuzt SMA 14 aufwärts · EMA 20 > EMA 50'};
+ }
+ return null;
+}
+function processPaper2Candles(fiveMinuteCandles,price,fromTime){
+ const closed=fiveMinuteCandles.filter(c=>c.t+300000<=Date.now()).sort((a,b)=>a.t-b.t);
+ if(closed.length<50)return 0;
+ let processed=0;
+ for(let i=0;i<closed.length;i++){
+  const candle=closed[i],closeTime=candle.t+300000;
+  if(Number.isFinite(fromTime)&&candle.t<=fromTime)continue;
+  // Stop-Loss wird innerhalb jeder abgeschlossenen 5M-Kerze geprüft, nicht nur beim Refresh.
+  if(paper2.position&&candle.l<=paper2.position.entryPrice*(1-PAPER_STOP_LOSS)){
+   const stopPrice=paper2.position.entryPrice*(1-PAPER_STOP_LOSS);
+   paper2Execute({side:'SELL',reason:'Notfall-Stop-Loss −2,00 %'},stopPrice,closeTime);
+  }
+  const signal=paper2SignalAt(closed,i);
+  if(signal){
+   if(signal.side==='BUY'&&!paper2.position)paper2Execute(signal,candle.c,closeTime);
+   else if(signal.side==='SELL'&&paper2.position)paper2Execute(signal,candle.c,closeTime);
+  }
+  paper2.lastProcessedTime=candle.t;processed++;
+ }
+ // Live-Ticker-Stop als zusätzliche Absicherung zwischen den 5M-Schlusskursen.
+ if(paper2.position&&Number.isFinite(price)&&price>0&&price<=paper2.position.entryPrice*(1-PAPER_STOP_LOSS)){
+  paper2Execute({side:'SELL',reason:'Notfall-Stop-Loss −2,00 % · Live-Kurs'},price,Date.now());
+ }
+ if(processed){savePaper2();renderPaper2(price);}
+ return processed;
 }
 function processPaper2Signal(fiveMinuteCandles,price){
- if(activeCoin!=='SOL'||!Array.isArray(fiveMinuteCandles)||fiveMinuteCandles.length<60)return;
- const closed=fiveMinuteCandles.filter(c=>c.t+300000<=Date.now());
- if(closed.length<60)return;
- if(paper2.position&&price<=paper2.position.entryPrice*(1-PAPER_STOP_LOSS)){
-  paper2Execute({side:'SELL',reason:'Notfall-Stop-Loss −2,00 %'},price);paper2.lastProcessedTime=closed.at(-1).t;savePaper2();return;
+ if(activeCoin!=='SOL'||!Array.isArray(fiveMinuteCandles)||fiveMinuteCandles.length<50)return;
+ if(!Number.isFinite(paper2.lastProcessedTime)){
+  const closed=fiveMinuteCandles.filter(c=>c.t+300000<=Date.now());
+  if(!closed.length)return;
+  paper2.lastProcessedTime=closed[0].t-1;
  }
- const latest=closed.at(-1).t;
- if(!Number.isFinite(paper2.lastProcessedTime)){paper2.lastProcessedTime=latest;savePaper2();$('paper2-status').textContent='Aktiv · überwacht jede neu abgeschlossene 5M-Kerze';return;}
- let signal=null;
- for(let i=0;i<closed.length;i++){
-  if(closed[i].t<=paper2.lastProcessedTime)continue;
-  const sample=closed.slice(0,i+1),calc=calculateCustomRsiSma(sample,14,14);
-  if(!calc)continue;
-  const k=calc.values.length-1;
-  if(k<1||calc.values[k]==null||calc.smoothed[k]==null||calc.values[k-1]==null||calc.smoothed[k-1]==null)continue;
-  const up=calc.values[k-1]<=calc.smoothed[k-1]&&calc.values[k]>calc.smoothed[k];
-  const down=calc.values[k-1]>=calc.smoothed[k-1]&&calc.values[k]<calc.smoothed[k];
-  if(down){signal={side:'SELL',reason:'RSI 14 kreuzt SMA 14 abwärts',time:closed[i].t+300000,price:closed[i].c};break;}
-  if(up){
-   const closes=sample.map(c=>c.c),ema20=ema(closes,20),ema50=ema(closes,50);
-   if(ema20!==null&&ema50!==null&&ema20>ema50){signal={side:'BUY',reason:'RSI 14 kreuzt SMA 14 aufwärts · EMA 20 > EMA 50',time:closed[i].t+300000,price:closed[i].c};break;}
-  }
+ const count=processPaper2Candles(fiveMinuteCandles,price,paper2.lastProcessedTime);
+ if(!count){
+  if(paper2.position&&price<=paper2.position.entryPrice*(1-PAPER_STOP_LOSS))
+   paper2Execute({side:'SELL',reason:'Notfall-Stop-Loss −2,00 % · Live-Kurs'},price,Date.now());
+  const el=$('paper2-status');if(el&& !paper2.position)el.textContent='Aktiv · wartet auf bestätigte 5M-Signale';
  }
- paper2.lastProcessedTime=latest;
- if(signal&&((signal.side==='BUY'&&!paper2.position)||(signal.side==='SELL'&&paper2.position)))paper2Execute(signal,price,signal.time);
- else{savePaper2();renderPaper2(price);}
 }
 function renderPaper2(price=paper2LastPrice){
  if(Number.isFinite(price)&&price>0)paper2LastPrice=price;
@@ -533,28 +564,18 @@ async function reconcilePaper2History(){
  try{
   const days=Number($('paper2-reconcile-days').value||7);
   status.textContent='Lade '+days+' Tage Binance-5M-Kerzen für SOL/USDT …';
-  const raw=await fetchKlinesRange('SOLUSDT','5m',days),all=candles(raw).filter(c=>c.t+300000<=Date.now());
-  let added=0,skipped=0,lastTradeTime=paper2.trades.reduce((v,t)=>Math.max(v,Number(t.time)||0),0);
+  const raw=await fetchKlinesRange('SOLUSDT','5m',days),all=candles(raw);
   if(!Array.isArray(paper2.reconciledSignalKeys))paper2.reconciledSignalKeys=[];
-  if(all.length>=60){
-   const calc=calculateCustomRsiSma(all,14,14);
-   if(calc)for(let i=1;i<calc.values.length;i++){
-    const t=all[i].t+300000,key='5M:'+t;
-    if(paper2.reconciledSignalKeys.includes(key)){skipped++;continue;}
-    const valid=calc.values[i]!=null&&calc.smoothed[i]!=null&&calc.values[i-1]!=null&&calc.smoothed[i-1]!=null;
-    if(!valid)continue;
-    const up=calc.values[i-1]<=calc.smoothed[i-1]&&calc.values[i]>calc.smoothed[i];
-    const down=calc.values[i-1]>=calc.smoothed[i-1]&&calc.values[i]<calc.smoothed[i];
-    let signal=null;
-    if(down)signal={side:'SELL',reason:'RSI 14 kreuzt SMA 14 abwärts'};
-    if(up){const closes=all.slice(0,i+1).map(c=>c.c),e20=ema(closes,20),e50=ema(closes,50);if(e20!==null&&e50!==null&&e20>e50)signal={side:'BUY',reason:'RSI 14 kreuzt SMA 14 aufwärts · EMA 20 > EMA 50'};}
-    paper2.reconciledSignalKeys.push(key);
-    if(!signal||t<=lastTradeTime||signal.side==='BUY'&&paper2.position||signal.side==='SELL'&&!paper2.position){skipped++;continue;}
-    paper2Execute({...signal},all[i].c,t);added++;lastTradeTime=t;
-   }
-  }
-  paper2.lastProcessedTime=all.at(-1)?.t??paper2.lastProcessedTime;savePaper2();renderPaper2(paper2LastPrice);
-  status.textContent='Abgleich abgeschlossen: '+added+' Trades nachgetragen, '+skipped+' Signale übersprungen · '+days+' Tage · 5 Minuten.';
+  // Vorhandener Depotzustand bleibt erhalten; nur Zeit nach dem letzten vorhandenen Trade wird rekonstruiert.
+  const lastTradeTime=paper2.trades.reduce((v,t)=>Math.max(v,Number(t.time)||0),0);
+  const fromTime=lastTradeTime?lastTradeTime-300000:0;
+  const before=paper2.trades.length;
+  const processed=processPaper2Candles(all,paper2LastPrice,fromTime);
+  const added=paper2.trades.length-before;
+  paper2.lastProcessedTime=Math.max(Number(paper2.lastProcessedTime)||0,all.filter(c=>c.t+300000<=Date.now()).at(-1)?.t||0);
+  paper2.lastReconciledAt=Date.now();savePaper2();renderPaper2(paper2LastPrice);
+  status.textContent='Abgleich abgeschlossen: '+added+' Trades nachgetragen · '+processed+' abgeschlossene 5M-Kerzen geprüft · '+days+' Tage.';
+  const el=$('paper2-status');if(el)el.textContent='Historischer Abgleich abgeschlossen · '+added+' Trades nachgetragen';
  }catch(error){status.textContent='Abgleich fehlgeschlagen: '+error.message;console.error('Depot 2 history reconciliation',error);}
  finally{btn.disabled=false;btn.textContent='FEHLENDE TRADES NACHHOLEN';}
 }
@@ -619,7 +640,7 @@ async function refresh(){
  const meta=coins[activeCoin];
  try{
   if(!await ensureChartLibrary())throw Error('TradingView Chartbibliothek konnte über beide CDNs nicht geladen werden');
-  let [ticker,raw,hourRaw,quarterRaw,fiveMinRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=5m&limit=1000')]);
+  let [ticker,raw,hourRaw,quarterRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300')]);
   $('sol-price').textContent=fmt(+ticker.lastPrice);
   const dailyChange=+ticker.priceChangePercent;
   $('sol-change').textContent=pct(dailyChange);
@@ -631,7 +652,7 @@ async function refresh(){
   if($('rsi-stage'))drawRsi(candles(raw));
   renderBuyGauge(candles(hourRaw),candles(quarterRaw));
   if(activeCoin==='SOL')renderAnalysis(candles(hourRaw),candles(quarterRaw));
-  paperLastPrice=+ticker.lastPrice;processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);renderPaper(paperLastPrice);if(activeCoin==='SOL'){paper2LastPrice=paperLastPrice;processPaper2Signal(candles(fiveMinRaw),paper2LastPrice);renderPaper2(paper2LastPrice);}
+  paperLastPrice=+ticker.lastPrice;processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);renderPaper(paperLastPrice);if(activeCoin==='SOL'){paper2LastPrice=paperLastPrice;try{const fiveMinRaw=await api('/klines?symbol=SOLUSDT&interval=5m&limit=1000');processPaper2Signal(candles(fiveMinRaw),paper2LastPrice);renderPaper2(paper2LastPrice);}catch(paper2Error){const el=$('paper2-status');if(el)el.textContent='Depot 2: 5M-Daten derzeit nicht erreichbar · Depot 1 läuft weiter';console.error('Depot 2 5M data',paper2Error);}}
  }catch(e){if($('connection-status'))$('connection-status').textContent='OFFLINE';$('market-status').textContent='DATEN NICHT VERFÜGBAR';console.error(e)}
  finally{refreshInFlight=false;}
 }
