@@ -341,62 +341,65 @@ function executePaperSignal(signal,price,executionTime=Date.now()){
 function processPaperSignal(hourCandles,quarterCandles,price){
  if(activeCoin!=='SOL')return;
  const state=paperSignal(hourCandles,quarterCandles);if(!state)return;
- const {hour,quarter,hourClosed,quarterClosed,crossAt}=state;
- // Hard emergency stop: evaluated against the live ticker, independent of RSI crosses.
+ const {hour,hourClosed,quarterClosed,crossAt}=state;
  if(paper.position){
   const stopPrice=paper.position.entryPrice*(1-PAPER_STOP_LOSS);
   if(price<=stopPrice){
-   executePaperSignal({side:'SELL',reason:'Notfall-Stop-Loss −2,00 %',time:Date.now()},price);
+   executePaperSignal({side:'SELL',reason:'Notfall-Stop-Loss −2,00 %'},price);
    paper.lastProcessedHourTime=hourClosed.at(-1)?.t||paper.lastProcessedHourTime;
    paper.lastProcessedQuarterTime=quarterClosed.at(-1)?.t||paper.lastProcessedQuarterTime;
+   paper.lastProcessedSell15mTime=quarterClosed.at(-1)?.t||paper.lastProcessedSell15mTime;
    savePaper();return;
   }
  }
  const lastHour=hourClosed.at(-1)?.t,lastQuarter=quarterClosed.at(-1)?.t;
  if(!Number.isFinite(lastHour)||!Number.isFinite(lastQuarter))return;
- // Beim ersten Start nur einen Ausgangspunkt setzen; danach jede neu abgeschlossene Kerze prüfen.
- if(!Number.isFinite(paper.lastProcessedHourTime)||!Number.isFinite(paper.lastProcessedQuarterTime)){
- 
- // Fallback aligned with the Leo clock: if the latest CLOSED 15M candle is a
- // downward RSI/SMA cross while the latest CLOSED 1H RSI is >70, do not lose
- // that signal merely because the ordinary polling cursor was advanced earlier.
- if(!signal&&hour.rsi>70&&quarterClosed.length>=2){
-  const latestQuarter=calculateCustomRsiSma(quarterClosed,10,14);
-  const latestIndex=latestQuarter?latestQuarter.values.length-1:-1;
-  const latestQuarterTime=quarterClosed.at(-1)?.t;
-  if(latestQuarter&&crossAt(latestQuarter,latestIndex,'down')&&
-     Number.isFinite(latestQuarterTime)&&latestQuarterTime>(paper.lastProcessedSell15mTime||0)){
-   signal={side:'SELL',reason:'Auslöser 2 · RSI 1H > 70 und letzter abgeschlossener RSI 15M kreuzt SMA 14 abwärts',time:latestQuarterTime};
-   paper.lastProcessedSell15mTime=latestQuarterTime;
-  }
- }
-
- paper.lastProcessedHourTime=lastHour;paper.lastProcessedQuarterTime=lastQuarter;
-  savePaper();$('paper-status').textContent='Aktiv · überwacht jede neu abgeschlossene 1H- und 15M-Kerze';renderPaper(price);return;
+ const firstRun=!Number.isFinite(paper.lastProcessedHourTime)||!Number.isFinite(paper.lastProcessedQuarterTime);
+ if(firstRun){
+  paper.lastProcessedHourTime=lastHour;
+  paper.lastProcessedQuarterTime=lastQuarter;
  }
  let signal=null;
- const hourStart=hourClosed.findIndex(c=>c.t>paper.lastProcessedHourTime);
- for(let i=Math.max(1,hourStart);i<hourClosed.length;i++){
-  const h=calculateCustomRsiSma(hourClosed.slice(0,i+1),10,14);
-  if(!h)continue;
-  const k=h.values.length-1;
-  if(crossAt(h,k,'down')){signal={side:'SELL',reason:'Auslöser 1 · RSI 1H kreuzt SMA 14 abwärts',time:hourClosed[i].t};break;}
-  if(crossAt(h,k,'up')){signal={side:'BUY',reason:'RSI 1H kreuzt SMA 14 aufwärts',time:hourClosed[i].t};break;}
- }
- // Auslöser 2: Jede seit dem letzten Lauf neu geschlossene 15M-Kerze prüfen,
- // sofern der zuletzt abgeschlossene 1H-RSI über 70 liegt.
- if(!signal&&hour.rsi>70){
-  const quarterStart=quarterClosed.findIndex(c=>c.t>paper.lastProcessedQuarterTime);
-  for(let i=Math.max(1,quarterStart);i<quarterClosed.length;i++){
-   const m=calculateCustomRsiSma(quarterClosed.slice(0,i+1),10,14);
-   if(m&&crossAt(m,m.values.length-1,'down')){signal={side:'SELL',reason:'Auslöser 2 · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts',time:quarterClosed[i].t};break;}
+ // Trigger 1: every newly closed 1H RSI(10)/SMA(14) downward cross.
+ if(!firstRun){
+  const hourStart=hourClosed.findIndex(c=>c.t>paper.lastProcessedHourTime);
+  for(let i=Math.max(1,hourStart);i<hourClosed.length;i++){
+   const h=calculateCustomRsiSma(hourClosed.slice(0,i+1),10,14);
+   if(!h)continue;
+   const k=h.values.length-1;
+   if(crossAt(h,k,'down')){signal={side:'SELL',reason:'Auslöser 1 · RSI 1H kreuzt SMA 14 abwärts',time:hourClosed[i].t};break;}
+   if(crossAt(h,k,'up')){signal={side:'BUY',reason:'RSI 1H kreuzt SMA 14 aufwärts',time:hourClosed[i].t};break;}
   }
  }
- paper.lastProcessedHourTime=lastHour;paper.lastProcessedQuarterTime=lastQuarter;
+ // Trigger 2 has its OWN cursor. Do not advance it while 1H RSI is <=70,
+ // otherwise a 15M cross can be consumed before the 1H filter becomes true.
+ if(!signal&&hour.rsi>70&&quarterClosed.length>=2){
+  let quarterStart;
+  if(Number.isFinite(paper.lastProcessedSell15mTime)){
+   quarterStart=quarterClosed.findIndex(c=>c.t>paper.lastProcessedSell15mTime);
+   if(quarterStart<0)quarterStart=quarterClosed.length;
+  }else{
+   // Existing saved depots have no independent cursor: inspect the latest hour
+   // of closed 15M candles once to recover a recent cross that was previously skipped.
+   quarterStart=Math.max(1,quarterClosed.length-4);
+  }
+  for(let i=Math.max(1,quarterStart);i<quarterClosed.length;i++){
+   const m=calculateCustomRsiSma(quarterClosed.slice(0,i+1),10,14);
+   if(m&&crossAt(m,m.values.length-1,'down')){
+    signal={side:'SELL',reason:'Auslöser 2 · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts',time:quarterClosed[i].t};
+    break;
+   }
+  }
+  paper.lastProcessedSell15mTime=lastQuarter;
+ }
+ paper.lastProcessedHourTime=lastHour;
+ paper.lastProcessedQuarterTime=lastQuarter;
  if(signal&&((signal.side==='BUY'&&!paper.position)||(signal.side==='SELL'&&paper.position))){
   signal.hourTime=lastHour;signal.quarterTime=lastQuarter;
-  executePaperSignal(signal,price);
- }else{savePaper();renderPaper(price);}
+  executePaperSignal(signal,price,Date.now());
+ }else{
+  savePaper();renderPaper(price);
+ }
 }
 function renderPaper(price=paperLastPrice){
  if(Number.isFinite(price)&&price>0)paperLastPrice=price;
