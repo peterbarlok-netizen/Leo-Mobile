@@ -599,45 +599,91 @@ function paper2RiskIndicators(cs){
  for(let i=1;i<n;i++){const c=cs[i],p=cs[i-1],v=Math.max(c.h-c.l,Math.abs(c.h-p.c),Math.abs(c.l-p.c));tr[i]=v;sum+=v;if(i>14)sum-=tr[i-14]||0;if(i>=14)atrSeries[i]=sum/14;}
  return {rsi:r?.values||[],sma:r?.smoothed||[],ema20:emaSeries(20),ema50:emaSeries(50),ema200:emaSeries(200),atr:atrSeries};
 }
-function paper2RiskBacktest5m(cs,config,ind){
- const feeRate=.00045,notional=PAPER2_RISK_NOTIONAL;
- let position=null,realized=0,peak=PAPER2_RISK_MARGIN,maxDd=0,trades=0,wins=0,losses=0,grossWins=0,grossLosses=0,fees=0;
- const equityAt=(price)=>PAPER2_RISK_MARGIN+realized+(position?position.qty*(price-position.entry)-position.entryFee-position.qty*price*feeRate:0);
+
+/* Capital-aware risk model shared by 5M and 1M execution.
+   Risk budget: 0.5% of current equity per trade, including estimated fees/slippage.
+   Max leverage 5x. Emergency stop capped at 5% adverse move, before estimated
+   5x liquidation zone. Liquidation estimate uses 0.5% maintenance margin and is indicative only. */
+function paper2RiskBacktestCore(cs,config,ind,minuteMap){
+ const feeRate=.00045,slippageRate=.0005,maxLeverage=5,riskFraction=.005,maintenanceMargin=.005;
+ let position=null,equity=500,peak=500,maxDd=0,trades=0,wins=0,losses=0,grossWins=0,grossLosses=0,fees=0,liquidations=0,stopped=0;
+ const closePosition=(rawFill,forced=false)=>{
+  const fill=rawFill*(1-slippageRate),exitFee=position.qty*fill*feeRate;
+  let pnl=position.qty*(fill-position.entry)-position.entryFee-exitFee;
+  if(forced){liquidations++;pnl-=position.notional*.005;}
+  equity+=pnl;fees+=position.entryFee+exitFee;trades++;
+  if(pnl>0){wins++;grossWins+=pnl}else{losses++;grossLosses+=-pnl;}
+  position=null;
+ };
+ const mark=(price)=>{
+  const unreal=position?position.qty*(price-position.entry)-position.entryFee-position.qty*price*feeRate:0;
+  const value=equity+unreal;peak=Math.max(peak,value);if(peak>0)maxDd=Math.max(maxDd,(peak-value)/peak*100);
+ };
+ const stopDistance=(cfg,i,entry)=>{
+  let d=cfg.kind==="atr"&&ind.atr[i]!=null?ind.atr[i]*cfg.mult/entry:
+    (cfg.kind==="fixed"||cfg.kind==="trend")?cfg.stop:
+    cfg.kind==="trailing"?.02:.02;
+  if(!Number.isFinite(d)||d<=0)d=.02;
+  return Math.min(.05,Math.max(.001,d));
+ };
+ const enter=(c,i)=>{
+  const entry=c.c*(1+slippageRate),distance=stopDistance(config,i,entry);
+  const costFraction=distance+2*feeRate+2*slippageRate;
+  const riskBudget=equity*riskFraction;
+  const riskNotional=riskBudget/costFraction;
+  const notional=Math.min(equity*maxLeverage,riskNotional);
+  if(!Number.isFinite(notional)||notional<=0||equity<=0)return;
+  const qty=notional/entry,entryFee=notional*feeRate,stop=entry*(1-distance);
+  const liquidationPrice=entry*(1-(1/maxLeverage)+maintenanceMargin);
+  position={entry,qty,notional,entryFee,stop,initialStop:stop,liquidationPrice,highWater:entry,activated:false,
+    kind:config.kind,activation:config.activation||0,distance:config.distance||.015};
+  fees+=entryFee;
+ };
+ const processCandle=(c)=>{
+  if(!position)return;
+  let stop=position.stop;
+  if(position.kind==="trailing"&&position.activated)stop=Math.max(position.initialStop,position.highWater*(1-position.distance));
+  if(c.l<=stop){
+   const gapFill=c.o<stop?c.o:stop;
+   const liqHit=c.l<=position.liquidationPrice;
+   closePosition(liqHit&&c.o<position.liquidationPrice?c.o:gapFill,liqHit);
+   if(!position)stopped++;
+   return;
+  }
+  if(position.kind==="trailing"){
+   position.highWater=Math.max(position.highWater,c.h);
+   if(!position.activated&&position.highWater>=position.entry*(1+position.activation))position.activated=true;
+  }
+ };
  for(let i=201;i<cs.length;i++){
   const c=cs[i],prevR=ind.rsi[i-1],prevS=ind.sma[i-1],r=ind.rsi[i],s=ind.sma[i];
   const crossUp=prevR!=null&&prevS!=null&&r!=null&&s!=null&&prevR<=prevS&&r>s;
   const crossDown=prevR!=null&&prevS!=null&&r!=null&&s!=null&&prevR>=prevS&&r<s;
   if(position){
-   let stop=position.stop;
-   if(config.kind==="trailing"&&position.activated)stop=Math.max(position.entry,position.highWater*(1-config.distance));
-   if(stop!=null&&c.l<=stop){
-    const fill=c.o<stop?c.o:stop,exitFee=position.qty*fill*feeRate,pnl=position.qty*(fill-position.entry)-position.entryFee-exitFee;
-    realized+=pnl;fees+=position.entryFee+exitFee;trades++;if(pnl>0){wins++;grossWins+=pnl}else{losses++;grossLosses+=-pnl;}position=null;
-   }else if(crossDown){
-    const fill=c.c,exitFee=position.qty*fill*feeRate,pnl=position.qty*(fill-position.entry)-position.entryFee-exitFee;
-    realized+=pnl;fees+=position.entryFee+exitFee;trades++;if(pnl>0){wins++;grossWins+=pnl}else{losses++;grossLosses+=-pnl;}position=null;
-   }else if(config.kind==="trailing"){
-    position.highWater=Math.max(position.highWater,c.h);
-    if(!position.activated&&position.highWater>=position.entry*(1+config.activation))position.activated=true;
-   }
+   if(minuteMap){
+    for(let k=0;k<5&&position;k++){
+     const m=minuteMap.get(c.t+k*60000);
+     if(!m)throw Error('Fehlende 1M-Kerze bei '+new Date(c.t+k*60000).toISOString());
+     processCandle(m);if(position)mark(m.c);
+    }
+   }else{processCandle(c);if(position)mark(c.c);}
+   if(position&&crossDown)closePosition(c.c,false);
   }
-  if(!position&&crossUp&&ind.ema20[i]!=null&&ind.ema50[i]!=null&&ind.ema20[i]>ind.ema50[i]){
+  if(!position&&equity>0&&crossUp&&ind.ema20[i]!=null&&ind.ema50[i]!=null&&ind.ema20[i]>ind.ema50[i]){
    const trendOk=config.kind!=="trend"||(ind.ema50[i]!=null&&ind.ema200[i]!=null&&ind.ema50[i]>ind.ema200[i]);
-   if(trendOk){
-    const entry=c.c,entryFee=notional*feeRate,stop=(config.kind==="fixed"||config.kind==="trend")?entry*(1-config.stop):config.kind==="atr"&&ind.atr[i]!=null?entry-ind.atr[i]*config.mult:null;
-    position={entry,qty:notional/entry,entryFee,stop,highWater:c.h,activated:false};fees+=entryFee;
-   }
+   if(trendOk)enter(c,i);
   }
-  const eq=equityAt(c.c);peak=Math.max(peak,eq);if(peak>0)maxDd=Math.max(maxDd,(peak-eq)/peak*100);
+  mark(c.c);
+  if(equity<=0)break;
  }
- if(position){
-  const last=cs[cs.length-1],exitFee=position.qty*last.c*feeRate;
-  const pnl=position.qty*(last.c-position.entry)-position.entryFee-exitFee;
-  realized+=pnl;fees+=exitFee;trades++;if(pnl>0){wins++;grossWins+=pnl}else{losses++;grossLosses+=-pnl;}
- }
- const net=realized,profitFactor=grossLosses?grossWins/grossLosses:(grossWins?Infinity:0);
- return {name:config.name,category:config.category,net,returnPct:net/PAPER2_RISK_MARGIN*100,trades,wins,losses,winRate:trades?wins/trades*100:0,maxDd,fees,profitFactor};
+ if(position){closePosition(cs[cs.length-1].c,false);position=null;}
+ const grossLossesSafe=grossLosses,profitFactor=grossLossesSafe?grossWins/grossLossesSafe:(grossWins?Infinity:0);
+ return {name:config.name,category:config.category,net:equity-500,returnPct:(equity-500)/500*100,trades,wins,losses,
+  winRate:trades?wins/trades*100:0,maxDd,fees,profitFactor,liquidations,stopped,endingEquity:equity};
 }
+function paper2RiskBacktest5m(cs,config,ind){return paper2RiskBacktestCore(cs,config,ind,null);}
+function paper2RiskBacktest1m(cs,minuteMap,config,ind){return paper2RiskBacktestCore(cs,config,ind,minuteMap);}
+
 function buildPaper2RiskResults(cs){
  const ind=paper2RiskIndicators(cs),configs=[
   {kind:"fixed",category:"Referenz",name:"Aktuell · RSI + Notfall-Stop 2 %",stop:.02},
@@ -702,8 +748,8 @@ function buildPaper2RiskResults1m(cs,minuteRaw){
 function renderPaper2RiskResults(results5m,results1m,days,barCount,minuteCount){
  const host=$('paper2-risk-results');if(!host)return;
  const money=v=>(v<0?"−":"+")+euro(Math.abs(v));
- const table=(results,label)=>{const sorted=[...results].sort((a,b)=>b.net-a.net),best=sorted[0];return '<div class="risk-result-summary"><b>'+label+' · Beste: '+best.category+' · '+best.name+'</b><strong class="'+(best.net>=0?'positive':'negative')+'">'+money(best.net)+'</strong><small>Netto nach Gebühren · '+best.returnPct.toFixed(2).replace('.',',')+' % auf 500 € Margin</small></div><div class="risk-table-wrap"><table class="risk-table"><thead><tr><th>Variante</th><th>Netto</th><th>Trades</th><th>Treffer</th><th>Max. DD</th><th>Gebühren</th><th>PF</th></tr></thead><tbody>'+sorted.map(x=>'<tr><td><b>'+x.category+'</b><small>'+x.name+'</small></td><td class="'+(x.net>=0?'positive':'negative')+'">'+money(x.net)+'</td><td>'+x.trades+'</td><td>'+x.winRate.toFixed(1).replace('.',',')+' %</td><td>'+x.maxDd.toFixed(2).replace('.',',')+' %</td><td>'+euro(x.fees)+'</td><td>'+(Number.isFinite(x.profitFactor)?x.profitFactor.toFixed(2).replace('.',','):'∞')+'</td></tr>').join('')+'</tbody></table></div>';};
- host.innerHTML='<div class="risk-result-meta">'+days+' Tage · '+barCount.toLocaleString('de-DE')+' abgeschlossene 5M-Kerzen · '+minuteCount.toLocaleString('de-DE')+' abgeschlossene 1M-Kerzen · 2.500 € Positionsvolumen · 5× Hebel · 0,045 % je Order</div>'+table(results5m,'Bisherige Simulation · 5M-Ausführung')+table(results1m,'Neue Simulation · 1M-Ausführung')+'<p class="risk-result-note">Beide Tabellen verwenden identische 5M-Einstiegssignale, Parameter und Gebühren. Nur die Stop-Ausführung unterscheidet sich: oben anhand 5M-OHLC, unten anhand der fünf zugehörigen 1M-Kerzen. Bei Kurslücken wird konservativ zum 1M-Open ausgeführt. Ein in einer 1M-Kerze aktivierter Trailing Stop greift frühestens ab der nächsten 1M-Kerze, da die Reihenfolge von Hoch und Tief innerhalb der Minute unbekannt bleibt.</p>';
+ const table=(results,label)=>{const sorted=[...results].sort((a,b)=>b.net-a.net),best=sorted[0];return '<div class="risk-result-summary"><b>'+label+' · Beste: '+best.category+' · '+best.name+'</b><strong class="'+(best.net>=0?'positive':'negative')+'">'+money(best.net)+'</strong><small>Netto nach Gebühren · '+best.returnPct.toFixed(2).replace('.',',')+' % auf 500 € Margin</small></div><div class="risk-table-wrap"><table class="risk-table"><thead><tr><th>Variante</th><th>Netto</th><th>Trades</th><th>Treffer</th><th>Max. DD</th><th>Gebühren</th><th>Liquid.</th><th>PF</th></tr></thead><tbody>'+sorted.map(x=>'<tr><td><b>'+x.category+'</b><small>'+x.name+'</small></td><td class="'+(x.net>=0?'positive':'negative')+'">'+money(x.net)+'</td><td>'+x.trades+'</td><td>'+x.winRate.toFixed(1).replace('.',',')+' %</td><td>'+x.maxDd.toFixed(2).replace('.',',')+' %</td><td>'+euro(x.fees)+'</td><td>'+x.liquidations+'</td><td>'+(Number.isFinite(x.profitFactor)?x.profitFactor.toFixed(2).replace('.',','):'∞')+'</td></tr>').join('')+'</tbody></table></div>';};
+ host.innerHTML='<div class="risk-result-meta">'+days+' Tage · '+barCount.toLocaleString('de-DE')+' abgeschlossene 5M-Kerzen · '+minuteCount.toLocaleString('de-DE')+' abgeschlossene 1M-Kerzen · Dynamische Positionsgröße · max. 5× Hebel · max. 0,5 % Risikobudget je Trade · 0,045 % Gebühr je Order</div>'+table(results5m,'Bisherige Simulation · 5M-Ausführung')+table(results1m,'Neue Simulation · 1M-Ausführung')+'<p class="risk-result-note">Beide Tabellen verwenden identische 5M-Einstiegssignale. Die Positionsgröße wird dynamisch so begrenzt, dass Stop-Risiko inklusive geschätzter Gebühren und Slippage höchstens 0,5 % des aktuellen Eigenkapitals beträgt (maximal 5× Hebel). Jeder Trade erhält einen initialen Schutzstop; ATR- und Trailing-Varianten dürfen ihn nur enger nachziehen. Ein zusätzlicher 5-%-Notstopp liegt vor der modellierten 5×-Liquidationszone. Liquidationen werden separat gezählt. Bei Kurslücken kann auch ein Stop übersprungen werden. Die angenommene Maintenance Margin von 0,5 % ist eine Modellannahme und muss vor Live-Nutzung mit den tatsächlichen Börsenregeln abgeglichen werden.</p>';
 }
 
 async function runPaper2RiskComparison(){
