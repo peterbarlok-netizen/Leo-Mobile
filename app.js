@@ -292,12 +292,12 @@ function renderAnalysis(hourCandles,quarterCandles){
  // jeweils auf der letzten vollständig abgeschlossenen Kerze.
  const h=calculateCustomRsiSma(hourCandles.slice(0,-1),10,14),m=calculateCustomRsiSma(quarterCandles.slice(0,-1),10,14);
  if(!h||!m)return;
- const buyOk=Math.abs(h.rsi-h.sma)<=0.5,sellHourActive=h.rsi>70,sellHourOk=Math.abs(h.rsi-h.sma)<=0.5,sellQuarterOk=Math.abs(m.rsi-m.sma)<=0.5;
+ const hi=h.values.length-1,mi=m.values.length-1;const crossUp=data=>{const i=data.values.length-1;return i>0&&data.values[i-1]!=null&&data.smoothed[i-1]!=null&&data.values[i]!=null&&data.smoothed[i]!=null&&data.values[i-1]<=data.smoothed[i-1]&&data.values[i]>data.smoothed[i];};const crossDown=data=>{const i=data.values.length-1;return i>0&&data.values[i-1]!=null&&data.smoothed[i-1]!=null&&data.values[i]!=null&&data.smoothed[i]!=null&&data.values[i-1]>=data.smoothed[i-1]&&data.values[i]<data.smoothed[i];};const buyOk=crossUp(h),sellHourActive=h.rsi>70,sellHourOk=crossDown(h),sellQuarterOk=sellHourActive&&crossDown(m);
  const value=n=>Number(n).toFixed(2).replace('.',',');
  const row=(id,actual,condition,state)=>{const el=$(id);if(!el)return;el.querySelector('[data-value]').textContent=actual;el.querySelector('[data-condition]').textContent=condition;const s=el.querySelector('[data-result]');if(!s)return;if(state===null){s.textContent='';s.className='strategy-check-result informational';}else{s.textContent=state?'Erfüllt':'Nicht erfüllt';s.className='strategy-check-result '+(state?'fulfilled':'unfulfilled');}};
- row('check-buy-rsi',value(h.rsi),'Toleranz ±0,5',buyOk);row('check-buy-sma',value(h.sma),'Referenzwert',null);
- row('check-sell1-rsi',value(h.rsi),'Toleranz ±0,5',sellHourOk);row('check-sell1-sma',value(h.sma),'Referenzwert',null);
- row('check-sell2-rsi1h',value(h.rsi),'Trigger > 70',sellHourActive);row('check-sell2-rsi15',value(m.rsi),'Toleranz ±0,5',sellQuarterOk);row('check-sell2-sma15',value(m.sma),'Referenzwert',null);const stopActive=!!paper.position,stop=stopActive?paper.position.entryPrice*(1-PAPER_STOP_LOSS):null;row('check-sell3-stop',stopActive?value(stop):'—','2 % unter Einstieg',stopActive?true:null);
+ row('check-buy-rsi',value(h.rsi),'RSI 1H kreuzt SMA 14 aufwärts',buyOk);row('check-buy-sma',value(h.sma),'Referenzwert',null);
+ row('check-sell1-rsi',value(h.rsi),'RSI 1H kreuzt SMA 14 abwärts',sellHourOk);row('check-sell1-sma',value(h.sma),'Referenzwert',null);
+ row('check-sell2-rsi1h',value(h.rsi),'Trigger > 70',sellHourActive);row('check-sell2-rsi15',value(m.rsi),'RSI 15M kreuzt SMA 14 abwärts',sellQuarterOk);row('check-sell2-sma15',value(m.sma),'Referenzwert',null);const stopActive=!!paper.position,stop=stopActive?paper.position.entryPrice*(1-PAPER_STOP_LOSS):null;row('check-sell3-stop',stopActive?value(stop):'—','2 % unter Einstieg',stopActive?true:null);
  const stamp=$('analysis-data-time');if(stamp)stamp.textContent='Letzte abgeschlossene Kerze · '+new Date(hourCandles.at(-2).t).toLocaleString('de-DE');
 }
 
