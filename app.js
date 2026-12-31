@@ -466,7 +466,7 @@ $('paper-reset').addEventListener('click',()=>{if(!confirm('Virtuelles Depot wir
 renderPaper();
 
 /* LEO Paper Trading – Depot 2: RSI 14 / SMA 14 + EMA 20 > EMA 50 auf 5 Minuten */
-const PAPER2_KEY='leo-paper-portfolio-depot2-v159',PAPER2_START=2000,PAPER2_MARGIN=500,PAPER2_LEVERAGE=5;
+const PAPER2_KEY='leo-paper-portfolio-depot2-v159',PAPER2_START=2000,PAPER2_MARGIN=500,PAPER2_LEVERAGE=5,PAPER2_FEE=.00045;
 function loadPaper2(){
  try{const saved=JSON.parse(localStorage.getItem(PAPER2_KEY));if(saved&&saved.version===1){
   if(saved.position&&!saved.position.leverage){const buy=saved.trades?.find(t=>t.side==='BUY'&&Math.abs((t.time||0)-(saved.position.entryTime||0))<1000);saved.position.leverage=1;saved.position.margin=Number(saved.position.costBasis)||0;saved.position.notional=saved.position.quantity*saved.position.entryPrice;saved.position.entryFee=Number(buy?.fee)||0;}
@@ -479,7 +479,7 @@ function savePaper2(){try{localStorage.setItem(PAPER2_KEY,JSON.stringify(paper2)
 function paper2Execute(signal,price,time=Date.now()){
  if(!signal||!Number.isFinite(price)||price<=0)return false;
  if(signal.side==='BUY'&&!paper2.position){
-  const margin=PAPER2_MARGIN,notional=margin*PAPER2_LEVERAGE,fee=notional*PAPER_FEE;
+  const margin=PAPER2_MARGIN,notional=margin*PAPER2_LEVERAGE,fee=notional*PAPER2_FEE;
   if(paper2.cash<margin+fee){const el=$('paper2-status');if(el)el.textContent='Nicht genügend Guthaben für 500 € Margin plus Kaufgebühr';return false;}
   const quantity=notional/price;paper2.cash-=margin+fee;
   paper2.position={quantity,entryPrice:price,costBasis:margin,margin,notional,leverage:PAPER2_LEVERAGE,entryFee:fee,entryTime:time};
@@ -488,7 +488,7 @@ function paper2Execute(signal,price,time=Date.now()){
   savePaper2();renderPaper2(price);return true;
  }
  if(signal.side==='SELL'&&paper2.position){
-  const pos=paper2.position,gross=pos.quantity*price,fee=gross*PAPER_FEE,margin=Number(pos.margin??pos.costBasis)||0,entryFee=Number(pos.entryFee)||0;
+  const pos=paper2.position,gross=pos.quantity*price,fee=gross*PAPER2_FEE,margin=Number(pos.margin??pos.costBasis)||0,entryFee=Number(pos.entryFee)||0;
   const grossPnl=pos.quantity*(price-pos.entryPrice),pnl=pos.leverage===1?gross-fee-pos.costBasis:grossPnl-entryFee-fee;
   paper2.cash+=margin+grossPnl-fee;paper2.realized+=pnl;paper2.position=null;
   paper2.trades.unshift({side:'SELL',time,price,quantity:pos.quantity,fee,margin,notional:pos.quantity*pos.entryPrice,leverage:pos.leverage||1,reason:signal.reason,pnl});
