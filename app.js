@@ -538,7 +538,9 @@ function processPaper2Signal(fiveMinuteCandles,price){
  if(!Number.isFinite(paper2.lastProcessedTime)){
   const closed=fiveMinuteCandles.filter(c=>c.t+300000<=Date.now());
   if(!closed.length)return;
-  paper2.lastProcessedTime=closed[0].t-1;
+  paper2.lastProcessedTime=closed.at(-1).t;savePaper2();
+  const el=$('paper2-status');if(el)el.textContent='Aktiv · überwacht jede neu abgeschlossene 5M-Kerze';
+  renderPaper2(price);return;
  }
  const count=processPaper2Candles(fiveMinuteCandles,price,paper2.lastProcessedTime);
  if(!count){
@@ -568,7 +570,7 @@ async function reconcilePaper2History(){
   if(!Array.isArray(paper2.reconciledSignalKeys))paper2.reconciledSignalKeys=[];
   // Vorhandener Depotzustand bleibt erhalten; nur Zeit nach dem letzten vorhandenen Trade wird rekonstruiert.
   const lastTradeTime=paper2.trades.reduce((v,t)=>Math.max(v,Number(t.time)||0),0);
-  const fromTime=lastTradeTime?lastTradeTime-300000:0;
+  const fromTime=lastTradeTime||0;
   const before=paper2.trades.length;
   const processed=processPaper2Candles(all,paper2LastPrice,fromTime);
   const added=paper2.trades.length-before;
