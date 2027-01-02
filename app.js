@@ -1,3 +1,23 @@
+
+const GATE_SPOT_API='https://api.gateio.ws/api/v4';
+async function gateApi(path){const r=await fetch(GATE_SPOT_API+path,{cache:'no-store'});if(!r.ok)throw Error('Gate.io HTTP '+r.status);return r.json();}
+function gateCandlesToBinance(rows){
+ if(!Array.isArray(rows))throw Error('Ungültige Gate.io-Kerzendaten');
+ return rows.map(x=>[Number(x[0])*1000,String(x[5]),String(x[3]),String(x[4]),String(x[2]),String(x[1]),'0','0','0','0','0','0']).sort((a,b)=>Number(a[0])-Number(b[0]));
+}
+async function fetchGateKlinesRange(pair,interval,days){
+ const end=Math.floor(Date.now()/1000),start=end-days*86400,all=[];let cursor=start;
+ const map={'1m':'1m','5m':'5m','15m':'15m','1h':'1h','4h':'4h','1d':'1d'};
+ const gateInterval=map[interval];if(!gateInterval)throw Error('Nicht unterstütztes Gate.io-Intervall: '+interval);
+ while(cursor<end){
+  const to=Math.min(end,cursor+1000*60*(interval==='1m'?1:interval==='5m'?5:interval==='15m'?15:interval==='1h'?60:1440));
+  const rows=await gateApi('/spot/candlesticks?currency_pair='+pair+'&interval='+gateInterval+'&from='+cursor+'&to='+to+'&limit=1000');
+  if(!Array.isArray(rows)||!rows.length)break;
+  all.push(...rows);const last=Math.max(...rows.map(x=>Number(x[0])));if(last<cursor)break;cursor=last+1;
+  if(rows.length<1000)break;
+ }
+ return gateCandlesToBinance(all.sort((a,b)=>Number(a[0])-Number(b[0])));
+}
 const API='https://data-api.binance.vision/api/v3';const $=id=>document.getElementById(id);const fmt=n=>Number(n).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});const pct=n=>(n>=0?'+':'')+n.toFixed(2).replace('.',',')+' %';let interval='1h',daily=[],selected='defensiv',lastAnalysis=null,activeCoin='SOL',chartType='line',chartData=[],tvChart=null,tvSeries=null,emaSeries={},volumeSeries=null,rsiChart=null,rsiSeries=null,rsiSmaSeries=null,rsiGuideSeries=[],rsiResizeObserver=null,rsiScaleInitialized=false,analysisRsiChart=null,analysisRsiResizeObserver=null,analysisRsiSeries=null,analysisSmaSeries=null,analysisRsiGuides=[],analysisRsiInterval='1h',chartSyncing=false,indicatorState={ema20:true,ema50:true,ema200:true,volume:true},chartNeedsFit=true,tvResizeObserver=null;
 async function api(path){let r=await fetch(API+path,{cache:'no-store'});if(!r.ok)throw Error('Binance HTTP '+r.status);return r.json()}
 function ema(a,p){if(a.length<p)return null;let v=a.slice(0,p).reduce((x,y)=>x+y,0)/p,k=2/(p+1);for(let i=p;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
@@ -450,8 +470,8 @@ async function reconcilePaperHistory(){
  if(btn.disabled)return;btn.disabled=true;btn.textContent='DATEN WERDEN GELADEN …';
  try{
   const days=Number($('paper-reconcile-days').value||7);
-  status.textContent='Lade '+days+' Tage Binance-Kerzen für SOL/USDT …';
-  const [hRaw,qRaw]=await Promise.all([fetchKlinesRange('SOLUSDT','1h',days),fetchKlinesRange('SOLUSDT','15m',days)]);
+  status.textContent='Lade '+days+' Tage Gate.io-Spot-Kerzen für SOL/USDT …';
+  const [hRaw,qRaw]=await Promise.all([fetchGateKlinesRange('SOL_USDT','1h',days),fetchGateKlinesRange('SOL_USDT','15m',days)]);
   const events=buildBackfillSignals(hRaw,qRaw);
   if(!Array.isArray(paper.reconciledSignalKeys))paper.reconciledSignalKeys=[];
   const lastTradeTime=paper.trades.reduce((v,t)=>Math.max(v,Number(t.time)||0),0);
@@ -886,7 +906,7 @@ async function refresh(){
  const meta=coins[activeCoin];
  try{
   if(!await ensureChartLibrary())throw Error('TradingView Chartbibliothek konnte über beide CDNs nicht geladen werden');
-  let [ticker,raw,hourRaw,quarterRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=1h&limit=300'),api('/klines?symbol='+meta.symbol+'&interval=15m&limit=300')]);
+  let [ticker,raw,gateTicker,gateRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),gateApi('/spot/tickers?currency_pair=SOL_USDT').then(x=>x[0]),Promise.all([gateApi('/spot/candlesticks?currency_pair=SOL_USDT&interval=1h&limit=300'),gateApi('/spot/candlesticks?currency_pair=SOL_USDT&interval=15m&limit=300')])]);
   $('sol-price').textContent=fmt(+ticker.lastPrice);
   const dailyChange=+ticker.priceChangePercent;
   $('sol-change').textContent=pct(dailyChange);
@@ -898,7 +918,7 @@ async function refresh(){
   if($('rsi-stage'))drawRsi(candles(raw));
   renderBuyGauge(candles(hourRaw),candles(quarterRaw));
   if(activeCoin==='SOL')renderAnalysis(candles(hourRaw),candles(quarterRaw));
-  paperLastPrice=+ticker.lastPrice;processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);renderPaper(paperLastPrice);if(activeCoin==='SOL'){paper2LastPrice=paperLastPrice;try{const fiveMinRaw=await api('/klines?symbol=SOLUSDT&interval=5m&limit=1000');processPaper2Signal(candles(fiveMinRaw),paper2LastPrice);renderPaper2(paper2LastPrice);}catch(paper2Error){const el=$('paper2-status');if(el)el.textContent='Depot 2: 5M-Daten derzeit nicht erreichbar · Depot 1 läuft weiter';console.error('Depot 2 5M data',paper2Error);}}
+  const gateHours=gateCandlesToBinance(gateRaw[0]);const gateQuarters=gateCandlesToBinance(gateRaw[1]);paperLastPrice=+gateTicker.last;processPaperSignal(candles(gateHours),candles(gateQuarters),paperLastPrice);renderPaper(paperLastPrice);if(activeCoin==='SOL'){paper2LastPrice=paperLastPrice;try{const fiveMinRaw=await api('/klines?symbol=SOLUSDT&interval=5m&limit=1000');processPaper2Signal(candles(fiveMinRaw),paper2LastPrice);renderPaper2(paper2LastPrice);}catch(paper2Error){const el=$('paper2-status');if(el)el.textContent='Depot 2: 5M-Daten derzeit nicht erreichbar · Depot 1 läuft weiter';console.error('Depot 2 5M data',paper2Error);}}
  }catch(e){if($('connection-status'))$('connection-status').textContent='OFFLINE';$('market-status').textContent='DATEN NICHT VERFÜGBAR';console.error(e)}
  finally{refreshInFlight=false;}
 }
