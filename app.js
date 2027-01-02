@@ -1,6 +1,6 @@
 
-const GATE_SPOT_API='https://api.gateio.ws/api/v4';
-async function gateApi(path){const r=await fetch(GATE_SPOT_API+path,{cache:'no-store'});if(!r.ok)throw Error('Gate.io HTTP '+r.status);return r.json();}
+const GATE_SPOT_API='https://leo-gate-proxy.peter-barlok.workers.dev';
+async function gateApi(path){const r=await fetch(GATE_SPOT_API+path,{cache:'no-store'});if(!r.ok){let detail='';try{detail=(await r.clone().json()).error||''}catch(e){}throw Error('Gate.io Proxy HTTP '+r.status+(detail?' · '+detail:''))}return r.json();}
 function gateCandlesToBinance(rows){
  if(!Array.isArray(rows))throw Error('Ungültige Gate.io-Kerzendaten');
  const converted=rows.map(x=>[Number(x[0])*1000,String(x[5]),String(x[3]),String(x[4]),String(x[2]),String(x[1]),'0','0','0','0','0','0']);
