@@ -457,7 +457,8 @@ function processPaperSignal(hourCandles,quarterCandles,price,executionCandles=[]
  paper.lastProcessedHourTime=lastHour;
  paper.lastProcessedQuarterTime=lastQuarter;
  const pending=paper.pendingExecutionSignal;
- if(pending&&quarterClosed.length){
+ if(pending&&!Number.isFinite(pending.executeAt)){delete paper.pendingExecutionSignal;}
+ if(pending&&Number.isFinite(pending.executeAt)&&quarterClosed.length){
   const q=quarterClosed.find(c=>c.t+900000>=pending.executeAt);
   if(q&&((pending.side==='BUY'&&!paper.position)||(pending.side==='SELL'&&paper.position))){
    delete paper.pendingExecutionSignal;executePaperSignal(pending,q.c,q.t+900000);
