@@ -511,7 +511,7 @@ function buildBackfillSignals(hourRaw,quarterRaw,fiveRaw){
   const t=quarters[i].t+900000;
   const hi=hours.findIndex(c=>c.t+3600000>t)-1;
   if(hi<0||hData.values[hi]==null||hData.values[hi]<=70||!cross(qData,i,'down'))continue;
-  const execution=quarters[i+1];if(execution)events.push({key:'M15:'+t,side:'SELL',time:execution.t+900000,signalTime:t,signalPrice:quarters[i].c,price:execution.c,reason:'Auslöser 2 · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts · Ausführung nächster 15M-Schluss'});
+  const execution=next5m(t,quarters[i+1]?.o??quarters[i].c);events.push({key:'M15:'+t,side:'SELL',time:execution.t,price:execution.o,reason:'Auslöser 2 · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts · Ausführung nächstes 5M-Open'});
  }
  // Hourly low-water checks simulate the independent 2% emergency stop.
  for(let i=0;i<hours.length;i++)events.push({key:'STOPCHECK:'+hours[i].t,kind:'STOP_CHECK',time:hours[i].t+3600000,candleLow:hours[i].l});
