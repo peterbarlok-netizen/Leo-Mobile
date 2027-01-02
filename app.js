@@ -328,6 +328,15 @@ updateGreeting();setInterval(updateGreeting,10000);
 const PAPER_KEY='leo-paper-portfolio-v123',PAPER_START=2000,PAPER_FEE=.001,PAPER_STOP_LOSS=.02;
 function loadPaper(){try{const saved=JSON.parse(localStorage.getItem(PAPER_KEY));if(saved&&saved.version===1)return saved}catch(e){console.warn('Paper-Depot konnte nicht geladen werden',e)}return {version:1,initial:PAPER_START,cash:PAPER_START,position:null,trades:[],realized:0,lastSignalKey:null,startedAt:Date.now()}}
 let paper=loadPaper(),paperLastPrice=0;
+const DEPOT_SOURCE_KEY='leo-depot-data-sources-v175';let depotSources={depot1:'gate',depot2:'binance'};
+try{const savedSources=JSON.parse(localStorage.getItem(DEPOT_SOURCE_KEY)||'null');if(savedSources)depotSources={...depotSources,...savedSources}}catch(e){}
+function saveDepotSources(){try{localStorage.setItem(DEPOT_SOURCE_KEY,JSON.stringify(depotSources))}catch(e){}}
+function sourceName(s){return s==='gate'?'Gate.io Spot':'Binance Spot'}
+async function sourceTicker(s){if(s==='gate'){const x=await gateApi('/spot/tickers?currency_pair=SOL_USDT');return Number(x[0].last)}return Number((await api('/ticker/price?symbol=SOLUSDT')).price)}
+async function sourceCandles(s,i,l=300){return s==='gate'?gateCandlesToBinance(await gateApi('/spot/candlesticks?currency_pair=SOL_USDT&interval='+i+'&limit='+l)):api('/klines?symbol=SOLUSDT&interval='+i+'&limit='+l)}
+function updateSourceLabels(){if($('paper-source-label'))$('paper-source-label').textContent=sourceName(depotSources.depot1)+' · LIVE';if($('paper2-source-label'))$('paper2-source-label').textContent=sourceName(depotSources.depot2)+' · LIVE'}
+function bindDepotSource(id,key){const el=$(id);if(!el)return;el.value=depotSources[key];el.addEventListener('change',()=>{const old=depotSources[key],next=el.value;if(old===next)return;const used=key==='depot1'?(paper.trades.length||paper.position):(paper2.trades.length||paper2.position);if(used&&!confirm('Datenquelle wechseln? Die vorhandene Trade-Historie bleibt bestehen und enthält danach Trades aus verschiedenen Börsen. Für einen sauberen Vergleich bitte das Depot anschließend zurücksetzen.')){el.value=old;return;}depotSources[key]=next;saveDepotSources();updateSourceLabels();const status=$(key==='depot1'?'paper-status':'paper2-status');if(status)status.textContent='Datenquelle geändert: '+sourceName(next);refresh()})}
+
 function savePaper(){try{localStorage.setItem(PAPER_KEY,JSON.stringify(paper))}catch(e){console.error('Paper-Depot konnte nicht gespeichert werden',e);$('paper-status').textContent='Speicherfehler – Browser-Speicher prüfen.'}}
 function euro(n){return Number(n||0).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
 function paperSignal(hourCandles,quarterCandles){
@@ -470,8 +479,8 @@ async function reconcilePaperHistory(){
  if(btn.disabled)return;btn.disabled=true;btn.textContent='DATEN WERDEN GELADEN …';
  try{
   const days=Number($('paper-reconcile-days').value||7);
-  status.textContent='Lade '+days+' Tage Gate.io-Spot-Kerzen für SOL/USDT …';
-  const [hRaw,qRaw]=await Promise.all([fetchGateKlinesRange('SOL_USDT','1h',days),fetchGateKlinesRange('SOL_USDT','15m',days)]);
+  const source=depotSources.depot1;status.textContent='Lade '+days+' Tage '+sourceName(source)+'-Kerzen für SOL/USDT …';
+   const [hRaw,qRaw]=source==='gate'?await Promise.all([fetchGateKlinesRange('SOL_USDT','1h',days),fetchGateKlinesRange('SOL_USDT','15m',days)]):await Promise.all([fetchKlinesRange('SOLUSDT','1h',days),fetchKlinesRange('SOLUSDT','15m',days)]);
   const events=buildBackfillSignals(hRaw,qRaw);
   if(!Array.isArray(paper.reconciledSignalKeys))paper.reconciledSignalKeys=[];
   const lastTradeTime=paper.trades.reduce((v,t)=>Math.max(v,Number(t.time)||0),0);
@@ -829,8 +838,8 @@ async function reconcilePaper2History(){
  btn.disabled=true;btn.textContent='DATEN WERDEN GELADEN …';
  try{
   const days=Number($('paper2-reconcile-days').value||7);
-  status.textContent='Lade '+days+' Tage Binance-5M-Kerzen für SOL/USDT …';
-  const raw=await fetchKlinesRange('SOLUSDT','5m',days),all=candles(raw);
+  const source=depotSources.depot2;status.textContent='Lade '+days+' Tage '+sourceName(source)+'-5M-Kerzen für SOL/USDT …';
+  const raw=source==='gate'?await fetchGateKlinesRange('SOL_USDT','5m',days):await fetchKlinesRange('SOLUSDT','5m',days),all=candles(raw);
   if(!Array.isArray(paper2.reconciledSignalKeys))paper2.reconciledSignalKeys=[];
   // Vorhandener Depotzustand bleibt erhalten; nur Zeit nach dem letzten vorhandenen Trade wird rekonstruiert.
   const lastTradeTime=paper2.trades.reduce((v,t)=>Math.max(v,Number(t.time)||0),0);
@@ -906,7 +915,8 @@ async function refresh(){
  const meta=coins[activeCoin];
  try{
   if(!await ensureChartLibrary())throw Error('TradingView Chartbibliothek konnte über beide CDNs nicht geladen werden');
-  let [ticker,raw,gateTicker,gateRaw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300'),gateApi('/spot/tickers?currency_pair=SOL_USDT').then(x=>x[0]),Promise.all([gateApi('/spot/candlesticks?currency_pair=SOL_USDT&interval=1h&limit=300'),gateApi('/spot/candlesticks?currency_pair=SOL_USDT&interval=15m&limit=300')])]);
+  let [ticker,raw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300')]);
+  const [depot1Price,hourRaw,quarterRaw]=await Promise.all([sourceTicker(depotSources.depot1),sourceCandles(depotSources.depot1,'1h'),sourceCandles(depotSources.depot1,'15m')]);
   $('sol-price').textContent=fmt(+ticker.lastPrice);
   const dailyChange=+ticker.priceChangePercent;
   $('sol-change').textContent=pct(dailyChange);
@@ -918,7 +928,8 @@ async function refresh(){
   if($('rsi-stage'))drawRsi(candles(raw));
   renderBuyGauge(candles(hourRaw),candles(quarterRaw));
   if(activeCoin==='SOL')renderAnalysis(candles(hourRaw),candles(quarterRaw));
-  const gateHours=gateCandlesToBinance(gateRaw[0]);const gateQuarters=gateCandlesToBinance(gateRaw[1]);paperLastPrice=+gateTicker.last;processPaperSignal(candles(gateHours),candles(gateQuarters),paperLastPrice);renderPaper(paperLastPrice);if(activeCoin==='SOL'){paper2LastPrice=paperLastPrice;try{const fiveMinRaw=await api('/klines?symbol=SOLUSDT&interval=5m&limit=1000');processPaper2Signal(candles(fiveMinRaw),paper2LastPrice);renderPaper2(paper2LastPrice);}catch(paper2Error){const el=$('paper2-status');if(el)el.textContent='Depot 2: 5M-Daten derzeit nicht erreichbar · Depot 1 läuft weiter';console.error('Depot 2 5M data',paper2Error);}}
+  paperLastPrice=depot1Price;processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);renderPaper(paperLastPrice);
+  if(activeCoin==='SOL'){try{const [price,fiveMinRaw]=await Promise.all([sourceTicker(depotSources.depot2),sourceCandles(depotSources.depot2,'5m',1000)]);paper2LastPrice=price;processPaper2Signal(candles(fiveMinRaw),paper2LastPrice);renderPaper2(paper2LastPrice);}catch(paper2Error){const el=$('paper2-status');if(el)el.textContent='Depot 2: '+sourceName(depotSources.depot2)+'-5M-Daten derzeit nicht erreichbar';console.error('Depot 2 5M data',paper2Error);}}
  }catch(e){if($('connection-status'))$('connection-status').textContent='OFFLINE';$('market-status').textContent='DATEN NICHT VERFÜGBAR';console.error(e)}
  finally{refreshInFlight=false;}
 }
@@ -969,4 +980,4 @@ document.querySelectorAll('[data-interval]').forEach(x=>{const active=x.dataset.
 const TAB_KEY='leo-active-tab';
 function activateTab(tab,remember=true){const valid=[...document.querySelectorAll('[data-view]')].some(v=>v.dataset.view===tab);if(!valid)tab='Übersicht';document.querySelector('.v50').classList.toggle('overview-active',tab==='Übersicht');document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));document.querySelectorAll('[data-view]').forEach(v=>{const show=v.dataset.view===tab;v.hidden=!show;v.classList.toggle('active',show)});if(remember)try{localStorage.setItem(TAB_KEY,tab)}catch(e){} }
 try{activateTab(localStorage.getItem(TAB_KEY)||'Übersicht',false)}catch(e){activateTab('Übersicht',false)}
-refresh();setInterval(refresh,60000);
+bindDepotSource('paper-source-select','depot1');bindDepotSource('paper2-source-select','depot2');updateSourceLabels();refresh();setInterval(refresh,60000);
