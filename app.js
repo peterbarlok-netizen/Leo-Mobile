@@ -580,8 +580,8 @@ function paper2SignalAt(closed,index){
  const down=calc.values[k-1]>=calc.smoothed[k-1]&&calc.values[k]<calc.smoothed[k];
  if(down)return {side:'SELL',reason:'RSI 14 kreuzt SMA 14 abwärts'};
  if(up){
-  const closes=sample.map(c=>c.c),ema20=ema(closes,20),ema50=ema(closes,50);
-  if(ema20!==null&&ema50!==null&&ema20>ema50)return {side:'BUY',reason:'RSI 14 kreuzt SMA 14 aufwärts · EMA 20 > EMA 50'};
+  const closes=sample.map(c=>c.c),ema20=ema(closes,20),ema50=ema(closes,50),ema200=ema(closes,200);
+  if(ema20!==null&&ema50!==null&&ema200!==null&&ema20>ema50&&ema50>ema200)return {side:'BUY',reason:'RSI 14 kreuzt SMA 14 aufwärts · EMA 20 > EMA 50 · Absicherung D: EMA 50 > EMA 200'};
  }
  return null;
 }
