@@ -959,10 +959,16 @@ async function refresh(){
  const meta=coins[activeCoin];
  try{
   if(!await ensureChartLibrary())throw Error('TradingView Chartbibliothek konnte über beide CDNs nicht geladen werden');
-  let [ticker,raw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300')]);
+  let ticker,raw;
+  if(activeCoin==='SOL'&&depotSources.depot1==='gate'){
+   const [gateTicker,gateChartRaw]=await Promise.all([gateApi('/spot/tickers?currency_pair=SOL_USDT'),sourceCandles('gate',interval,300)]);
+   ticker={lastPrice:gateTicker[0].last,priceChangePercent:gateTicker[0].change_percentage};raw=gateChartRaw;
+  }else{
+   [ticker,raw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300')]);
+  }
   const [depot1Price,hourRaw,quarterRaw,fiveRaw]=await Promise.all([sourceTicker(depotSources.depot1),sourceCandles(depotSources.depot1,'1h'),sourceCandles(depotSources.depot1,'15m'),sourceCandles(depotSources.depot1,'5m',1000)]);
   $('sol-price').textContent=fmt(+ticker.lastPrice);
-  const dailyChange=+ticker.priceChangePercent;
+  const dailyChange=Number(ticker.priceChangePercent);
   $('sol-change').textContent=pct(dailyChange);
   $('sol-change').className='change chart-change '+(dailyChange>=0?'positive':'negative');
   $('coin-name').textContent=meta.name.toUpperCase();$('coin-pair').textContent=activeCoin+'-USDT';$('coin-logo').src=meta.logo;$('coin-logo').alt=meta.name;
