@@ -10,7 +10,7 @@ async function fetchGateKlinesRange(pair,interval,days){
  const map={'1m':'1m','5m':'5m','15m':'15m','1h':'1h','4h':'4h','1d':'1d'};
  const gateInterval=map[interval];if(!gateInterval)throw Error('Nicht unterstütztes Gate.io-Intervall: '+interval);
  while(cursor<end){
-  const to=Math.min(end,cursor+1000*60*(interval==='1m'?1:interval==='5m'?5:interval==='15m'?15:interval==='1h'?60:1440));
+  const secondsPerCandle=interval==='1m'?60:interval==='5m'?300:interval==='15m'?900:interval==='1h'?3600:interval==='4h'?14400:86400;const to=Math.min(end,cursor+1000*secondsPerCandle);
   const rows=await gateApi('/spot/candlesticks?currency_pair='+pair+'&interval='+gateInterval+'&from='+cursor+'&to='+to+'&limit=1000');
   if(!Array.isArray(rows)||!rows.length)break;
   all.push(...rows);const last=Math.max(...rows.map(x=>Number(x[0])));if(last<cursor)break;cursor=last+1;
