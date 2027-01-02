@@ -1,6 +1,6 @@
 
 const GATE_SPOT_API='https://leo-gate-proxy.peter-barlok.workers.dev';
-async function gateApi(path){const r=await fetch(GATE_SPOT_API+path,{cache:'no-store'});if(!r.ok){let detail='';try{detail=(await r.clone().json()).error||''}catch(e){}throw Error('Gate.io Proxy HTTP '+r.status+(detail?' · '+detail:''))}return r.json();}
+async function gateApi(path){const r=await fetch(GATE_SPOT_API+path,{cache:'no-store'});if(!r.ok){let detail='';try{const body=await r.clone().json();detail=body.message||body.label||body.error||JSON.stringify(body)}catch(e){try{detail=(await r.clone().text()).slice(0,240)}catch(_){}}throw Error('Gate.io Proxy HTTP '+r.status+(detail?' · '+detail:''))}return r.json();}
 function gateCandlesToBinance(rows){
  if(!Array.isArray(rows))throw Error('Ungültige Gate.io-Kerzendaten');
  const converted=rows.map(x=>[Number(x[0])*1000,String(x[5]),String(x[3]),String(x[4]),String(x[2]),String(x[1]),'0','0','0','0','0','0']);
@@ -10,11 +10,17 @@ async function fetchGateKlinesRange(pair,interval,days){
  const end=Math.floor(Date.now()/1000),start=end-days*86400,all=[];let cursor=start;
  const map={'1m':'1m','5m':'5m','15m':'15m','1h':'1h','4h':'4h','1d':'1d'};
  const gateInterval=map[interval];if(!gateInterval)throw Error('Nicht unterstütztes Gate.io-Intervall: '+interval);
+ const secondsPerCandle=interval==='1m'?60:interval==='5m'?300:interval==='15m'?900:interval==='1h'?3600:interval==='4h'?14400:86400;
  while(cursor<end){
-  const secondsPerCandle=interval==='1m'?60:interval==='5m'?300:interval==='15m'?900:interval==='1h'?3600:interval==='4h'?14400:86400;const to=Math.min(end,cursor+1000*secondsPerCandle);
+  // Gate.io allows at most 1000 points. Use 999 intervals because
+  // both endpoints are inclusive, then advance by one full candle.
+  const to=Math.min(end,cursor+999*secondsPerCandle);
   const rows=await gateApi('/spot/candlesticks?currency_pair='+pair+'&interval='+gateInterval+'&from='+cursor+'&to='+to);
   if(!Array.isArray(rows)||!rows.length)break;
-  all.push(...rows);const last=Math.max(...rows.map(x=>Number(x[0])));if(last<cursor)break;cursor=last+1;
+  all.push(...rows);
+  const last=Math.max(...rows.map(x=>Number(x[0])));
+  if(last<cursor)break;
+  cursor=last+secondsPerCandle;
   if(rows.length<1000)break;
  }
  return gateCandlesToBinance(all.sort((a,b)=>Number(a[0])-Number(b[0])));
