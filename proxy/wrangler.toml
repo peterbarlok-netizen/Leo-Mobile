@@ -1,0 +1,4 @@
+name = "leo-gate-proxy"
+main = "worker.js"
+compatibility_date = "2027-01-02"
+workers_dev = true
