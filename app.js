@@ -462,7 +462,7 @@ function buildBackfillSignals(hourRaw,quarterRaw,fiveRaw){
  const hours=candles(hourRaw).filter(c=>c.t+3600000<=Date.now());
   const quarters=candles(quarterRaw).filter(c=>c.t+900000<=Date.now());
   const five=candles(fiveRaw||[]).filter(c=>c.t+300000<=Date.now());
-  const next5m=(closeTime,fallback)=>five.find(c=>c.t>=closeTime)?.o??fallback;
+  const next5m=(closeTime,fallback)=>five.find(c=>c.t>=closeTime)??{t:closeTime,o:fallback};
  const events=[];
  const hData=calculateCustomRsiSma(hours,10,14),qData=calculateCustomRsiSma(quarters,10,14);
  if(!hData||!qData)return events;
@@ -470,15 +470,15 @@ function buildBackfillSignals(hourRaw,quarterRaw,fiveRaw){
  for(let i=1;i<hours.length;i++){
   const t=hours[i].t+3600000;
   // Signal is only known at this candle close. Simulated execution is next candle OPEN.
-  const executionPrice=next5m(t,hours[i+1]?.o??hours[i].c);
-   if(cross(hData,i,'up'))events.push({key:'H1:'+t,side:'BUY',time:t,price:executionPrice,reason:'RSI 1H kreuzt SMA 14 aufwärts · Ausführung nächstes 5M-Open'});
-   if(cross(hData,i,'down'))events.push({key:'H1:'+t,side:'SELL',time:t,price:executionPrice,reason:'Auslöser 1 · RSI 1H kreuzt SMA 14 abwärts · Ausführung nächstes 5M-Open'});
+  const execution=next5m(t,hours[i+1]?.o??hours[i].c);
+   if(cross(hData,i,'up'))events.push({key:'H1:'+t,side:'BUY',time:execution.t,price:execution.o,reason:'RSI 1H kreuzt SMA 14 aufwärts · Ausführung nächstes 5M-Open'});
+   if(cross(hData,i,'down'))events.push({key:'H1:'+t,side:'SELL',time:execution.t,price:execution.o,reason:'Auslöser 1 · RSI 1H kreuzt SMA 14 abwärts · Ausführung nächstes 5M-Open'});
  }
  for(let i=1;i<quarters.length;i++){
   const t=quarters[i].t+900000;
   const hi=hours.findIndex(c=>c.t+3600000>t)-1;
   if(hi<0||hData.values[hi]==null||hData.values[hi]<=70||!cross(qData,i,'down'))continue;
-  events.push({key:'M15:'+t,side:'SELL',time:t,price:next5m(t,quarters[i+1]?.o??quarters[i].c),reason:'Auslöser 2 · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts · Ausführung nächstes 5M-Open'});
+  const execution=next5m(t,quarters[i+1]?.o??quarters[i].c);events.push({key:'M15:'+t,side:'SELL',time:execution.t,price:execution.o,reason:'Auslöser 2 · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts · Ausführung nächstes 5M-Open'});
  }
  // Hourly low-water checks simulate the independent 2% emergency stop.
  for(let i=0;i<hours.length;i++)events.push({key:'STOPCHECK:'+hours[i].t,kind:'STOP_CHECK',time:hours[i].t+3600000,candleLow:hours[i].l});
