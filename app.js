@@ -3,7 +3,8 @@ const GATE_SPOT_API='https://api.gateio.ws/api/v4';
 async function gateApi(path){const r=await fetch(GATE_SPOT_API+path,{cache:'no-store'});if(!r.ok)throw Error('Gate.io HTTP '+r.status);return r.json();}
 function gateCandlesToBinance(rows){
  if(!Array.isArray(rows))throw Error('Ungültige Gate.io-Kerzendaten');
- return rows.map(x=>[Number(x[0])*1000,String(x[5]),String(x[3]),String(x[4]),String(x[2]),String(x[1]),'0','0','0','0','0','0']).sort((a,b)=>Number(a[0])-Number(b[0]));
+ const converted=rows.map(x=>[Number(x[0])*1000,String(x[5]),String(x[3]),String(x[4]),String(x[2]),String(x[1]),'0','0','0','0','0','0']);
+ return converted.sort((a,b)=>Number(a[0])-Number(b[0]));
 }
 async function fetchGateKlinesRange(pair,interval,days){
  const end=Math.floor(Date.now()/1000),start=end-days*86400,all=[];let cursor=start;
