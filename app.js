@@ -368,7 +368,7 @@ function executePaperSignal(signal,price,executionTime=Date.now()){
  }else $('paper-status').textContent=paper.position?'Position halten · kein Verkaufssignal':'Keine Position · warte auf Kaufsignal';
  savePaper();renderPaper(price);
 }
-function processPaperSignal(hourCandles,quarterCandles,price){
+function processPaperSignal(hourCandles,quarterCandles,price,executionCandles=[]){
  if(activeCoin!=='SOL')return;
  const state=paperSignal(hourCandles,quarterCandles);if(!state)return;
  const {hour,hourClosed,quarterClosed,crossAt}=state;
@@ -425,9 +425,16 @@ function processPaperSignal(hourCandles,quarterCandles,price){
  paper.lastProcessedHourTime=lastHour;
  paper.lastProcessedQuarterTime=lastQuarter;
  if(signal&&((signal.side==='BUY'&&!paper.position)||(signal.side==='SELL'&&paper.position))){
-  signal.hourTime=lastHour;signal.quarterTime=lastQuarter;
-  executePaperSignal(signal,price,Date.now());
- }else{
+   signal.hourTime=lastHour;signal.quarterTime=lastQuarter;
+   const signalClose=signal.time+(signal.reason.includes('15M')?900000:3600000);
+   const next5m=executionCandles.find(c=>c.t>=signalClose);
+   if(next5m){signal.reason+=' · Ausführung nächstes 5M-Open';executePaperSignal(signal,next5m.o,next5m.t);}
+   else{paper.pendingExecutionSignal={...signal,signalClose};savePaper();$('paper-status').textContent='Signal erkannt · warte auf nächstes 5M-Open';}
+  }else if(paper.pendingExecutionSignal&&executionCandles.length){
+   const pending=paper.pendingExecutionSignal,next5m=executionCandles.find(c=>c.t>=pending.signalClose);
+   if(next5m&&((pending.side==='BUY'&&!paper.position)||(pending.side==='SELL'&&paper.position))){delete paper.pendingExecutionSignal;pending.reason+=' · Ausführung nächstes 5M-Open';executePaperSignal(pending,next5m.o,next5m.t);}
+   else{savePaper();renderPaper(price);}
+  }else{
   savePaper();renderPaper(price);
  }
 }
@@ -451,9 +458,11 @@ async function fetchKlinesRange(symbol,interval,days){
  }
  return all;
 }
-function buildBackfillSignals(hourRaw,quarterRaw){
+function buildBackfillSignals(hourRaw,quarterRaw,fiveRaw){
  const hours=candles(hourRaw).filter(c=>c.t+3600000<=Date.now());
- const quarters=candles(quarterRaw).filter(c=>c.t+900000<=Date.now());
+  const quarters=candles(quarterRaw).filter(c=>c.t+900000<=Date.now());
+  const five=candles(fiveRaw||[]).filter(c=>c.t+300000<=Date.now());
+  const next5m=(closeTime,fallback)=>five.find(c=>c.t>=closeTime)??{t:closeTime,o:fallback};
  const events=[];
  const hData=calculateCustomRsiSma(hours,10,14),qData=calculateCustomRsiSma(quarters,10,14);
  if(!hData||!qData)return events;
@@ -461,15 +470,15 @@ function buildBackfillSignals(hourRaw,quarterRaw){
  for(let i=1;i<hours.length;i++){
   const t=hours[i].t+3600000;
   // Signal is only known at this candle close. Simulated execution is next candle OPEN.
-  const executionPrice=hours[i+1]?.o??hours[i].c;
-  if(cross(hData,i,'up'))events.push({key:'H1:'+t,side:'BUY',time:t,price:executionPrice,reason:'RSI 1H kreuzt SMA 14 aufwärts · Ausführung nächstes 1H-Open'});
-  if(cross(hData,i,'down'))events.push({key:'H1:'+t,side:'SELL',time:t,price:executionPrice,reason:'Auslöser 1 · RSI 1H kreuzt SMA 14 abwärts · Ausführung nächstes 1H-Open'});
+  const execution=next5m(t,hours[i+1]?.o??hours[i].c);
+   if(cross(hData,i,'up'))events.push({key:'H1:'+t,side:'BUY',time:execution.t,price:execution.o,reason:'RSI 1H kreuzt SMA 14 aufwärts · Ausführung nächstes 5M-Open'});
+   if(cross(hData,i,'down'))events.push({key:'H1:'+t,side:'SELL',time:execution.t,price:execution.o,reason:'Auslöser 1 · RSI 1H kreuzt SMA 14 abwärts · Ausführung nächstes 5M-Open'});
  }
  for(let i=1;i<quarters.length;i++){
   const t=quarters[i].t+900000;
   const hi=hours.findIndex(c=>c.t+3600000>t)-1;
   if(hi<0||hData.values[hi]==null||hData.values[hi]<=70||!cross(qData,i,'down'))continue;
-  events.push({key:'M15:'+t,side:'SELL',time:t,price:quarters[i+1]?.o??quarters[i].c,reason:'Auslöser 2 · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts · Ausführung nächstes 15M-Open'});
+  const execution=next5m(t,quarters[i+1]?.o??quarters[i].c);events.push({key:'M15:'+t,side:'SELL',time:execution.t,price:execution.o,reason:'Auslöser 2 · RSI 1H > 70 und RSI 15M kreuzt SMA 14 abwärts · Ausführung nächstes 5M-Open'});
  }
  // Hourly low-water checks simulate the independent 2% emergency stop.
  for(let i=0;i<hours.length;i++)events.push({key:'STOPCHECK:'+hours[i].t,kind:'STOP_CHECK',time:hours[i].t+3600000,candleLow:hours[i].l});
@@ -481,8 +490,8 @@ async function reconcilePaperHistory(){
  try{
   const days=Number($('paper-reconcile-days').value||7);
   const source=depotSources.depot1;status.textContent='Lade '+days+' Tage '+sourceName(source)+'-Kerzen für SOL/USDT …';
-   const [hRaw,qRaw]=source==='gate'?await Promise.all([fetchGateKlinesRange('SOL_USDT','1h',days),fetchGateKlinesRange('SOL_USDT','15m',days)]):await Promise.all([fetchKlinesRange('SOLUSDT','1h',days),fetchKlinesRange('SOLUSDT','15m',days)]);
-  const events=buildBackfillSignals(hRaw,qRaw);
+   const [hRaw,qRaw,fiveRaw]=source==='gate'?await Promise.all([fetchGateKlinesRange('SOL_USDT','1h',days),fetchGateKlinesRange('SOL_USDT','15m',days),fetchGateKlinesRange('SOL_USDT','5m',days)]):await Promise.all([fetchKlinesRange('SOLUSDT','1h',days),fetchKlinesRange('SOLUSDT','15m',days),fetchKlinesRange('SOLUSDT','5m',days)]);
+   const events=buildBackfillSignals(hRaw,qRaw,fiveRaw);
   if(!Array.isArray(paper.reconciledSignalKeys))paper.reconciledSignalKeys=[];
   const lastTradeTime=paper.trades.reduce((v,t)=>Math.max(v,Number(t.time)||0),0);
   let added=0,skipped=0,alreadyRecorded=0,withoutPosition=0,oldSignals=0;
@@ -917,7 +926,7 @@ async function refresh(){
  try{
   if(!await ensureChartLibrary())throw Error('TradingView Chartbibliothek konnte über beide CDNs nicht geladen werden');
   let [ticker,raw]=await Promise.all([api('/ticker/24hr?symbol='+meta.symbol),api('/klines?symbol='+meta.symbol+'&interval='+interval+'&limit=300')]);
-  const [depot1Price,hourRaw,quarterRaw]=await Promise.all([sourceTicker(depotSources.depot1),sourceCandles(depotSources.depot1,'1h'),sourceCandles(depotSources.depot1,'15m')]);
+  const [depot1Price,hourRaw,quarterRaw,fiveRaw]=await Promise.all([sourceTicker(depotSources.depot1),sourceCandles(depotSources.depot1,'1h'),sourceCandles(depotSources.depot1,'15m'),sourceCandles(depotSources.depot1,'5m',1000)]);
   $('sol-price').textContent=fmt(+ticker.lastPrice);
   const dailyChange=+ticker.priceChangePercent;
   $('sol-change').textContent=pct(dailyChange);
@@ -929,7 +938,7 @@ async function refresh(){
   if($('rsi-stage'))drawRsi(candles(raw));
   renderBuyGauge(candles(hourRaw),candles(quarterRaw));
   if(activeCoin==='SOL')renderAnalysis(candles(hourRaw),candles(quarterRaw));
-  paperLastPrice=depot1Price;processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice);renderPaper(paperLastPrice);
+  paperLastPrice=depot1Price;processPaperSignal(candles(hourRaw),candles(quarterRaw),paperLastPrice,candles(fiveRaw));renderPaper(paperLastPrice);
   if(activeCoin==='SOL'){try{const [price,fiveMinRaw]=await Promise.all([sourceTicker(depotSources.depot2),sourceCandles(depotSources.depot2,'5m',1000)]);paper2LastPrice=price;processPaper2Signal(candles(fiveMinRaw),paper2LastPrice);renderPaper2(paper2LastPrice);}catch(paper2Error){const el=$('paper2-status');if(el)el.textContent='Depot 2: '+sourceName(depotSources.depot2)+'-5M-Daten derzeit nicht erreichbar';console.error('Depot 2 5M data',paper2Error);}}
  }catch(e){if($('connection-status'))$('connection-status').textContent='OFFLINE';$('market-status').textContent='DATEN NICHT VERFÜGBAR';console.error(e)}
  finally{refreshInFlight=false;}
