@@ -1,6 +1,20 @@
 
 const GATE_SPOT_API='https://leo-gate-proxy.peter-barlok.workers.dev';
-async function gateApi(path){const r=await fetch(GATE_SPOT_API+path,{cache:'no-store'});if(!r.ok){let detail='';try{const body=await r.clone().json();detail=body.message||body.label||body.error||JSON.stringify(body)}catch(e){try{detail=(await r.clone().text()).slice(0,240)}catch(_){}}throw Error('Gate.io Proxy HTTP '+r.status+(detail?' · '+detail:''))}return r.json();}
+let gateRequestQueue=Promise.resolve(),gateLastRequestAt=0;
+async function gateApi(path){
+ const run=async()=>{
+  const wait=Math.max(0,450-(Date.now()-gateLastRequestAt));if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+  for(let attempt=0;attempt<4;attempt++){
+   gateLastRequestAt=Date.now();
+   const r=await fetch(GATE_SPOT_API+path,{cache:'no-store'});
+   if(r.status===429){const retry=Number(r.headers.get('Retry-After'))||Math.min(2**attempt*2,15);if(attempt<3){await new Promise(resolve=>setTimeout(resolve,retry*1000));continue;}}
+   if(!r.ok){let detail='';try{const body=await r.clone().json();detail=body.message||body.label||body.error||JSON.stringify(body)}catch(e){try{detail=(await r.clone().text()).slice(0,240)}catch(_){}}throw Error('Gate.io Proxy HTTP '+r.status+(detail?' · '+detail:''));}
+   return r.json();
+  }
+  throw Error('Gate.io Proxy HTTP 429 · Rate limit after retries');
+ };
+ const result=gateRequestQueue.then(run,run);gateRequestQueue=result.then(()=>undefined,()=>undefined);return result;
+}
 function gateCandlesToBinance(rows){
  if(!Array.isArray(rows))throw Error('Ungültige Gate.io-Kerzendaten');
  const converted=rows.map(x=>[Number(x[0])*1000,String(x[5]),String(x[3]),String(x[4]),String(x[2]),String(x[1]),'0','0','0','0','0','0']);
